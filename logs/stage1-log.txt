@@ -1,0 +1,4 @@
+﻿Stage 1 on COM3, 2026-12-29T18:20:41
+Using C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe
+Serial ports: COM4
+[RESULT] STOPPED: COM3 was not found. Check the USB cable, or run: flash-robot.cmd 1 COMx

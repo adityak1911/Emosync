@@ -1,0 +1,200 @@
+// EmotionSync - Stage 3: BLE Wi-Fi setup and over-the-air updates.
+//
+// Board:     "ESP32 Dev Module" (esp32 by Espressif Systems, 3.x or 4.x),
+//            Partition Scheme: Minimal SPIFFS (min_spiffs) - needed for the
+//            BLE + Wi-Fi + TLS headroom; the DOIT DevKit V1 board definition
+//            used for stages 1-2 has no partition-scheme option.
+// Libraries: NimBLE-Arduino, Adafruit SH110X, Adafruit GFX Library, Adafruit BusIO
+//
+// Nothing in loop() waits: every module checks the clock and returns. The
+// robot ID and Wi-Fi credentials are never compiled in (see config.h);
+// MQTT and the rest of the message protocol are not built yet.
+//
+// Serial Monitor commands (115200 baud):
+//   0-9  show one expression until you choose another
+//   t    tour: show all ten expressions, 3 s each
+//   b    blink now
+
+#include "config.h"
+#include "settings_store.h"
+#include "wifi_manager.h"
+#include "ota_manager.h"
+#include "ble_manager.h"
+#include "display_manager.h"
+#include "emotion_types.h"
+#include "face_animation.h"
+#include "input_manager.h"
+#include "led_manager.h"
+
+#if ESP_ARDUINO_VERSION_MAJOR < 3
+#error "Please update 'esp32 by Espressif Systems' to 3.x or newer in Boards Manager."
+#endif
+
+constexpr uint32_t TOUR_STEP_MS = 3000;
+
+SettingsStore settings;
+WifiManager wifi;
+OtaManager ota;
+BleManager ble;
+DisplayManager display;
+FaceAnimation face;
+InputManager input;
+LedManager led;
+
+bool tourActive = false;
+uint8_t tourIndex = 0;
+uint32_t tourStepStart = 0;
+uint32_t longestLoopMs = 0;
+uint32_t lastStatusPrint = 0;
+bool bootConfirmed = false;
+
+void showLasting(Emotion emotion) {
+  face.setExpression(emotion);
+  Serial.printf("[FACE] %s\n", emotionName(emotion));
+}
+
+void handleTouch() {
+  static const FaceAnimation::Step shortReaction[] = {
+      {Emotion::Surprised, 500}, {Emotion::Happy, 3000}};
+  static const FaceAnimation::Step longReaction[] = {
+      {Emotion::Love, 4000}, {Emotion::Happy, 1500}};
+
+  switch (input.update()) {
+    case TouchEvent::ShortTouch:
+      Serial.println("[TOUCH] Short touch: surprised, then happy");
+      face.playReaction(shortReaction, 2);
+      break;
+    case TouchEvent::LongTouch:
+      Serial.println("[TOUCH] Long touch: love, then happy");
+      face.playReaction(longReaction, 2);
+      break;
+    case TouchEvent::SetupHold:
+      Serial.println("[TOUCH] 5s hold: entering BLE Wi-Fi setup");
+      ble.startSetupMode();
+      break;
+    default:
+      break;
+  }
+}
+
+void handleSerial() {
+  if (!Serial.available()) return;
+  const char key = char(Serial.read());
+  if (key >= '0' && key <= '9') {
+    tourActive = false;
+    showLasting(Emotion(key - '0'));
+  } else if (key == 't') {
+    tourActive = true;
+    tourIndex = 0;
+    tourStepStart = millis();
+    showLasting(Emotion::Neutral);
+  } else if (key == 'b') {
+    face.blinkEyes();
+  }
+}
+
+void updateTour() {
+  if (!tourActive || millis() - tourStepStart < TOUR_STEP_MS) return;
+  tourStepStart = millis();
+  tourIndex++;
+  if (tourIndex < EMOTION_COUNT) {
+    showLasting(Emotion(tourIndex));
+  } else {
+    tourActive = false;
+    showLasting(Emotion::Neutral);
+  }
+}
+
+// Replaces the normal face while BLE setup mode is on: a distinct icon (not
+// one of the ten emotions) and one line of live status at the bottom.
+void drawSetupScreen(Adafruit_GFX& canvas, const String& status, uint32_t passkey) {
+  canvas.setTextWrap(false);
+  canvas.setTextSize(1);
+  canvas.setTextColor(SH110X_WHITE);
+  canvas.drawRect(0, 0, OLED_WIDTH, OLED_HEIGHT, SH110X_WHITE);
+
+  canvas.setCursor(7, 6);
+  canvas.print("Bluetooth setup");
+
+  // A simple antenna glyph stands in for a Bluetooth icon on this 1-bit display.
+  const int16_t cx = OLED_WIDTH / 2;
+  canvas.drawLine(cx, 20, cx, 40, SH110X_WHITE);
+  canvas.drawLine(cx, 20, cx - 6, 26, SH110X_WHITE);
+  canvas.drawLine(cx, 20, cx + 6, 26, SH110X_WHITE);
+  canvas.drawLine(cx, 40, cx - 6, 34, SH110X_WHITE);
+  canvas.drawLine(cx, 40, cx + 6, 34, SH110X_WHITE);
+  canvas.fillCircle(cx, 30, 2, SH110X_WHITE);
+
+  if (passkey) {
+    canvas.setCursor(28, 46);
+    canvas.printf("Passkey %06lu", (unsigned long)passkey);
+  }
+
+  canvas.setCursor(4, 56);
+  canvas.print(status);
+}
+
+void printStatus() {
+  const uint32_t now = millis();
+  if (now - lastStatusPrint < STATUS_PRINT_MS) return;
+  lastStatusPrint = now;
+  Serial.printf("[STATUS] up %lu s | OLED %s | touch %s | face %s | wifi %d | free heap %lu | longest loop %lu ms\n",
+                (unsigned long)(now / 1000), display.isOnline() ? "ok" : "MISSING",
+                input.isReady() ? "ready" : "WAITING", emotionName(face.shownExpression()),
+                int(wifi.state()), (unsigned long)ESP.getFreeHeap(), (unsigned long)longestLoopMs);
+  longestLoopMs = 0;
+}
+
+void setup() {
+  Serial.begin(SERIAL_BAUD);
+  OtaManager::otaBootCheck();  // rolls back by itself if the last boot never got this far before
+
+  settings.begin();
+  Serial.printf("\n[BOOT] EmotionSync stage 3, robot %c, firmware %s, ESP32 core %s\n",
+                settings.robotId(), FIRMWARE_VERSION, ESP_ARDUINO_VERSION_STR);
+
+  // The LED starts first, so that it shows power even if something else fails.
+  if (!led.begin()) Serial.println("[LED] PWM setup failed");
+  input.begin();
+  display.begin();
+  face.begin();
+  ble.begin(settings, wifi, ota);
+
+  if (settings.hasWifi()) wifi.connect(settings.ssid(), settings.password());
+
+  Serial.println("[HELP] Type 0-9 for one expression, t for a tour, b for a blink");
+  Serial.println("[HELP] Hold the touch pad 5 s to start BLE Wi-Fi setup");
+}
+
+void loop() {
+  const uint32_t loopStart = millis();
+
+  led.update();
+  handleTouch();
+  handleSerial();
+  updateTour();
+  wifi.update();
+  ble.update();
+  face.updateFaceAnimation();
+
+  if (display.beginFrame()) {
+    if (ble.isInSetupMode()) {
+      drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
+    } else {
+      face.draw(display.canvas());
+    }
+    display.endFrame();
+  }
+
+  if (!bootConfirmed && display.isOnline()) {
+    bootConfirmed = true;
+    OtaManager::otaBootConfirmed();
+    Serial.println("[OTA] Boot confirmed healthy");
+  }
+
+  printStatus();
+
+  const uint32_t took = millis() - loopStart;
+  if (took > longestLoopMs) longestLoopMs = took;
+  delay(1);  // gives the ESP32 system tasks time to run
+}

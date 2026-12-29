@@ -8,7 +8,7 @@ $sketch = [IO.Path]::Combine($root, 'firmware', "stage$Stage", 'EmotionSync')
 $logDir = Join-Path $root 'logs'
 $log    = Join-Path $logDir "stage$Stage-log.txt"
 $url    = 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'
-$fqbn   = 'esp32:esp32:esp32doit-devkit-v1'
+$fqbn   = 'esp32:esp32:esp32:PartitionScheme=min_spiffs'  # 1.9MB per OTA app slot; stage 3 (BLE+WiFi+TLS) needs the room
 
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 Set-Content -Path $log -Value "Stage $Stage on $Port, $(Get-Date -Format s)" -Encoding UTF8

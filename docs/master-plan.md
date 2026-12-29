@@ -237,7 +237,7 @@ Once Wi-Fi exists in stage 3, new firmware can be installed without a USB cable.
 3. In **Boards Manager**, install **esp32 by Espressif Systems**, version 3.x or 4.x.
 4. In **Manage Libraries**, install **Adafruit SH110X** and choose **Install all**. This adds Adafruit GFX and BusIO. (Our OLED is an SH1106 clone sold as "SSD1306"; the SSD1306 library gives an unclear picture on it.)
 5. Open `EmotionSync.ino`, keeping its folder name as `EmotionSync`.
-6. Choose **DOIT ESP32 DEVKIT V1** and your port, then **Upload**. If it waits at `Connecting....`, hold the **BOOT** button.
+6. Choose **ESP32 Dev Module**, set **Tools > Partition Scheme > Minimal SPIFFS (min_spiffs)** (1.9MB per OTA app slot; needed from stage 3 on for BLE+Wi-Fi+TLS), and your port, then **Upload**. If it waits at `Connecting....`, hold the **BOOT** button.
 7. Open the **Serial Monitor** at **115200 baud** and press **EN** once.
 
 ## 7. Messages, pairing and webpage

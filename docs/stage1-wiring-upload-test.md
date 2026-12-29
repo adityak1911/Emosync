@@ -59,7 +59,7 @@ You need the ESP32 board package and three Adafruit libraries, all free.
 2. Open `EmotionSync.ino`. The other files open as tabs.
 3. In `config.h`, keep `ROBOT_ID = 'A'` for the first robot and use `'B'` for the second.
 4. Connect the DevKit with a Micro-USB cable that carries data, not only power.
-5. Choose **Tools > Board > esp32 > DOIT ESP32 DEVKIT V1**, then choose the new port under **Tools > Port**.
+5. Choose **Tools > Board > esp32 > ESP32 Dev Module**, set **Tools > Partition Scheme > Minimal SPIFFS (min_spiffs)**, then choose the new port under **Tools > Port**.
 6. Click **Upload**. If it waits at `Connecting....`, hold the **BOOT** button until writing starts.
 7. Open **Tools > Serial Monitor** at **115200 baud** and press **EN** once to restart the board. Keep your finger off the touch pad while it starts.
 
@@ -96,7 +96,7 @@ Unplug USB before you change any wire.
 
 ## Code and sources
 
-The firmware compiles for the DOIT ESP32 DEVKIT V1 on board package 3.3.13 and 4.0.0. Its touch, LED and display logic also passed tests on a PC. It has not run on a real ESP32, which is what the tests above are for.
+The firmware compiles for the ESP32 Dev Module on board package 3.3.13 and 4.0.0. Its touch, LED and display logic also passed tests on a PC, and it has since passed on real hardware too.
 
 | File | Contents |
 | --- | --- |

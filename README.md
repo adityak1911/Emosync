@@ -42,7 +42,7 @@ Check the OLED's printed VCC/GND labels before wiring — some boards swap them,
 3. In **Boards Manager**, install **esp32 by Espressif Systems**, 3.x or newer.
 4. In **Manage Libraries**, install **Adafruit SH110X** and choose **Install all** (adds Adafruit GFX and BusIO).
 5. Open `firmware/stage1/EmotionSync/EmotionSync.ino`. Keep the folder named `EmotionSync` — the Arduino IDE requires it to match the `.ino` file.
-6. Board: **DOIT ESP32 DEVKIT V1**. Pick your port, then **Upload**. If it waits at `Connecting....`, hold the **BOOT** button.
+6. Board: **ESP32 Dev Module**, with **Tools > Partition Scheme > Minimal SPIFFS (min_spiffs)** (needed from stage 3 on, for BLE+Wi-Fi+TLS headroom). Pick your port, then **Upload**. If it waits at `Connecting....`, hold the **BOOT** button.
 7. Open the **Serial Monitor** at **115200 baud** and press **EN** to restart the board.
 
 Or, on Windows, run `.\flash-robot.cmd 1` (or `2` for the animated face) from a terminal in this folder — it installs what's missing, uploads, and reads the serial output for you into `logs\`.

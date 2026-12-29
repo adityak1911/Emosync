@@ -38,7 +38,7 @@ Follow the labels printed on the OLED, because some boards swap VCC and GND. Lea
 
 ## Rules for the code
 
-- Board: `esp32:esp32:esp32doit-devkit-v1`, ESP32 core 3.x or newer. Libraries: Adafruit SH110X, GFX and BusIO (the OLED is an SH1106, not SSD1306).
+- Board: **ESP32 Dev Module** (`esp32:esp32:esp32`) with Partition Scheme **Minimal SPIFFS (min_spiffs)** — 1.9MB per OTA app slot, needed once BLE+WiFi+TLS are in. ESP32 core 3.x or newer. Libraries: Adafruit SH110X, GFX and BusIO (the OLED is an SH1106, not SSD1306).
 - The sketch folder must be named `EmotionSync`.
 - Nothing in `loop()` may block. Run network work in its own task.
 - Never wait for the other robot, and never send on a reaction as a new emotion.

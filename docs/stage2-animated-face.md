@@ -14,7 +14,7 @@ Run stage 1 first. If its seven tests pass, any problem you see here comes from 
 
 1. Unzip `EmotionSync_stage2.zip` and open `EmotionSync_stage2/EmotionSync/EmotionSync.ino`. The inner folder must keep the name `EmotionSync`.
 2. In `config.h`, set `ROBOT_ID` for this robot. If stage 1 made you change another setting there, make the same change here.
-3. Choose **DOIT ESP32 DEVKIT V1** and your port, then click **Upload**.
+3. Choose **ESP32 Dev Module**, set **Tools > Partition Scheme > Minimal SPIFFS (min_spiffs)**, and your port, then click **Upload**.
 4. Open the Serial Monitor at **115200 baud** and press **EN** once.
 
 ## Commands in the Serial Monitor

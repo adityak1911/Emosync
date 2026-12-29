@@ -80,7 +80,7 @@ On GitHub, a personal repo cannot have a second admin. jenybhatt can be a collab
 
 ## 7. Firmware
 
-- Arduino C++, board `esp32:esp32:esp32doit-devkit-v1`, ESP32 core 3.x or newer. It compiles on 3.3.13 and 4.0.0.
+- Arduino C++, board **ESP32 Dev Module** (`esp32:esp32:esp32`), Partition Scheme **min_spiffs** (1.9MB per OTA app slot — the DOIT DevKit V1 board definition used for stages 1-2 has no partition-scheme option and only gives 1.25MB, too small once BLE+WiFi+TLS are added for stage 3). ESP32 core 3.x or newer.
 - Libraries: Adafruit SH110X, Adafruit GFX and Adafruit BusIO. (The OLED is an SH1106 clone sold as "0.96 inch SSD1306"; driving it with the SSD1306 library gave unclear/garbled pixels.)
 - `ROBOT_ID` in `config.h` is `'A'` or `'B'`. Everything else is the same on both robots.
 - The sketch folder must stay named `EmotionSync`.

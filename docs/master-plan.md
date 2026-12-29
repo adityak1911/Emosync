@@ -8,7 +8,7 @@ EmotionSync is a pair of cute, rechargeable robots, one blue and one pink, that 
 
 The code for stages 1 and 2 is written but has not run on a real ESP32. **The next step is to build one robot on a breadboard and run the stage 1 tests in section 9.** The internet code starts after both stages pass.
 
-Parts in hand, counted as one of each: ESP32 dev kit, 0.96 inch SSD1306 OLED (128 × 64) and TTP223B touch sensor.
+Parts in hand, counted as one of each: ESP32 dev kit, 0.96 inch OLED (128 × 64, sold as SSD1306 but driven as an SH1106) and TTP223B touch sensor.
 
 ## 2. Features and decisions
 
@@ -21,6 +21,7 @@ Parts in hand, counted as one of each: ESP32 dev kit, 0.96 inch SSD1306 OLED (12
 | Heartbeat LED | Beats softly whenever the robot is on | 1 |
 | Online heartbeat | A small heart on the screen beats while the other robot is connected | 3 |
 | Two clocks | Shows your time and their time | 3 |
+| Over-the-air updates | New firmware is fetched and installed over Wi-Fi, no USB cable needed | 3 |
 | Drawings | Drawn on the webpage, shown for 5 seconds, then the face returns | 4 |
 | Text, emoji and heart messages | Sent from the webpage, shown for 8 seconds | 4 |
 | Emotional sync | Each robot reacts to the other but keeps its own mood | 5 |
@@ -190,6 +191,7 @@ Both robots run the same Arduino C++ firmware, and only `ROBOT_ID` in `config.h`
 | `wifi_manager.h` | Wi-Fi connection and recovery | Stage 3 |
 | `mqtt_manager.h` | Secure connection to the broker | Stage 3 |
 | `message_protocol.h` | Builds, encrypts and checks messages | Stage 3 |
+| `ota_manager.h` | Checks, downloads and installs new firmware | Stage 3 |
 | `drawing_manager.h` | Checks pictures and times their display | Stage 4 |
 | `emotion_manager.h` | Own mood, other robot’s mood, reactions | Stage 5 |
 | `power_monitor.h` | Battery voltage and low-battery sleep | Stage 5 |
@@ -217,12 +219,23 @@ The ten expressions are neutral, happy, sad, angry, surprised, excited, sleepy, 
 
 A reaction is temporary and is never sent on as a new emotion, which prevents the two robots from triggering each other endlessly.
 
+### Over-the-air updates
+
+Once Wi-Fi exists in stage 3, new firmware can be installed without a USB cable. No paid service is used: the binary is hosted as a public file, the same free hosting already planned for the webpage.
+
+- **Trigger:** only a `command` message with the pairing key can start one, the same channel and encryption already used for the pet and activity. The webpage gets an "Update" button for this.
+- **Source:** the command carries a version number, a download URL and a SHA-256 checksum, pointing at a `.bin` built from this repository.
+- **Safety:** the robot downloads to the inactive flash partition, checks the SHA-256 before doing anything else, and only switches partitions after that check passes. The ESP32's own rollback feature reverts to the previous firmware if the new one fails to start cleanly, so a bad update cannot brick the robot.
+- **While it downloads:** the face, touch and heartbeat keep running, because the download runs in its own task, same as the other network work. The robot briefly pauses everything only for the few seconds it takes to write the verified image and reboot.
+- **Never on a reaction:** an update never starts by itself from a mood or a touch; it only starts from an explicit command, same rule as not sending a reaction on as a new emotion.
+- **Depends on:** the open decision on a public vs. private repo (section 10). A public release file is the simplest path; a private repo needs another public location for just the signed binary.
+
 ### Arduino setup
 
 1. Install [Arduino IDE 2](https://www.arduino.cc/en/software).
 2. In **File > Preferences**, add this board manager URL: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 3. In **Boards Manager**, install **esp32 by Espressif Systems**, version 3.x or 4.x.
-4. In **Manage Libraries**, install **Adafruit SSD1306** and choose **Install all**. This adds Adafruit GFX and BusIO.
+4. In **Manage Libraries**, install **Adafruit SH110X** and choose **Install all**. This adds Adafruit GFX and BusIO. (Our OLED is an SH1106 clone sold as "SSD1306"; the SSD1306 library gives an unclear picture on it.)
 5. Open `EmotionSync.ino`, keeping its folder name as `EmotionSync`.
 6. Choose **DOIT ESP32 DEVKIT V1** and your port, then **Upload**. If it waits at `Connecting....`, hold the **BOOT** button.
 7. Open the **Serial Monitor** at **115200 baud** and press **EN** once.

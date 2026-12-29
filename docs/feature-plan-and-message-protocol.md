@@ -10,7 +10,7 @@ Every feature in the LoveLink picture fits on the ESP32 DevKit V1. Most join the
 | --- | --- | --- | --- |
 | 1. Prototype | OLED, touch, LED |  |  |
 | 2. Face | Ten expressions, blinking | Blush marks and thinner arched eyes |  |
-| 3. Internet link | MQTT over TLS, reconnection | Online heartbeat; your time and their time |  |
+| 3. Internet link | MQTT over TLS, reconnection | Online heartbeat; your time and their time; over-the-air firmware updates |  |
 | 4. Webpage | Drawings, connection status | Text, emoji and heart messages |  |
 | 5. Emotional sync | Mood reactions between robots | Touch glow on the other robot; busy, studying and similar moods; buzzer | Buzzer, transistor |
 | 6. Together (new) |  | Shared pet; reminders for birthdays and anniversaries | Push button (GPIO 25, already in the spec) |
@@ -26,6 +26,7 @@ Battery power and the 3D-printed body continue alongside and join when both robo
 - **Shared pet:** each robot counts the care it has given, and both work out the same pet from the two counts. No server is needed, and the pet keeps working if one robot is offline.
 - **Reminders:** the webpage sends up to eight dates to a robot, which keeps them in its own memory and shows them on the day, even offline.
 - **Push button:** steps through face, clock and pet. A touch still gives affection.
+- **Over-the-air updates:** a `command` message with `data.action = "update"` carries a version, a download URL and a SHA-256 checksum. The robot fetches the file over HTTPS, verifies the checksum, writes it to the inactive flash partition and only switches to it after the check passes. The ESP32's own rollback feature reverts to the previous firmware if the new one fails to boot, so a bad file cannot brick the robot. Like every command, it needs the pairing key, and it never starts by itself from a mood or a touch.
 
 ## Differences from the picture
 
@@ -57,7 +58,7 @@ Each topic has one kind of writer. All use QoS 1, and all start with the project
 | `ack` | That robot | No | ID of a received message and the result: shown, rejected or too old |
 | `drawing` | Webpage | No | 128 × 64 picture, shown for 5 seconds |
 | `message` | Webpage | No | 128 × 64 picture, shown for 8 seconds |
-| `command` | Webpage | No | Set activity, feed or play with the pet |
+| `command` | Webpage | No | Set activity, feed or play with the pet, or start a firmware update |
 | `settings` | Webpage | No | Reminder dates, time zone, mute |
 
 The webpage says “sent” when the broker accepts a message, and “shown” only after the robot’s `ack`.
@@ -83,3 +84,4 @@ With a pairing key, everything except `v` is encrypted. A drawing is then about 
 - A robot that is off misses drawings and messages. The webpage shows them as not confirmed and offers to send again.
 - The public broker gives no guarantee of uptime, and it is offered for [learning, testing and prototyping](https://www.emqx.com/en/mqtt).
 - Encryption hides what is sent, not that something was sent.
+- Firmware updates are downloaded over plain HTTPS, not through the broker, so they need a public place to host the `.bin` file. That depends on the still-open choice between a private and a public GitHub repo.

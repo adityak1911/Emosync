@@ -97,6 +97,7 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 - **Drawings:** 128 x 64 pixels, exactly 1,024 bytes once decoded, shown for 5 seconds. Text and emoji are turned into the same kind of picture by the webpage and shown for 8 seconds.
 - **Webpage:** plain HTML, CSS and JavaScript with MQTT.js, hosted on GitHub Pages. It says "shown" only after the robot confirms.
 - **Low battery:** warn at 3.5 V. At 3.3 V for 10 seconds, turn everything off and sleep.
+- **Over-the-air updates:** a `command` message with the pairing key (`data.action = "update"`) carries a version, URL and SHA-256 checksum. The robot downloads over HTTPS to the inactive flash partition, checks the hash, then switches; the ESP32's rollback feature undoes a bad update automatically. Needs a public place to host the `.bin`, which depends on the still-open private-vs-public repo choice. Designed in `docs\master-plan.md` section 6 and `docs\feature-plan-and-message-protocol.md`; not coded yet.
 
 ## 9. Power and body
 

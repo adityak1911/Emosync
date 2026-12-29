@@ -71,13 +71,17 @@ if ($major -lt 3) {
   if ($code -ne 0) { Stop-Here 'The ESP32 board package did not install.' }
 } else { Say "Board package: $core" }
 
-# 4. Display library with the libraries it needs.
+# 4. Display library, and NimBLE from stage 3 on, with what they need.
 $libs = (& $cli lib list 2>$null) -join "`n"
 if ($libs -notmatch 'Adafruit SH110X' -or $libs -notmatch 'Adafruit GFX' -or $libs -notmatch 'Adafruit BusIO') {
   Run-Cli @('lib', 'update-index')
   Run-Cli @('lib', 'install', 'Adafruit SH110X')
   if ($code -ne 0) { Stop-Here 'The display library did not install.' }
 } else { Say 'Display libraries: already installed' }
+if ($Stage -ge 3 -and $libs -notmatch 'NimBLE-Arduino') {
+  Run-Cli @('lib', 'install', 'NimBLE-Arduino')
+  if ($code -ne 0) { Stop-Here 'NimBLE-Arduino did not install.' }
+} elseif ($Stage -ge 3) { Say 'NimBLE-Arduino: already installed' }
 
 # 5. Compile, then upload.
 Run-Cli @('compile', '--fqbn', $fqbn, $sketch)

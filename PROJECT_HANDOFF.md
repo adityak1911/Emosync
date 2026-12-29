@@ -15,7 +15,7 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 | Stage 1: OLED, touch and LED test | **Passed on real hardware** on 2026-12-29: boot, OLED picture, LED heartbeat, short and long touch all confirmed by eye after switching the OLED driver to SH110X |
 | Stage 2: animated face | **Passed on real hardware** on 2026-12-29: idle face, blinking, short and long touch reactions all confirmed by eye during the 60-second automated listen. The full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet |
 | Upload script | Finds the ESP32 on COM4. Confirmed working |
-| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | **BLE setup + OTA coded and compiling** (`firmware/stage3/EmotionSync`, 68% of 1.9MB flash). MQTT/secure messages between robots not started. **Not yet run on real hardware** |
+| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | **BLE Wi-Fi setup passed on real hardware** on 2026-12-29: connect, set Wi-Fi, auto-reconnect after a drop. OTA itself not yet exercised (no update has been attempted). MQTT/secure messages between robots not started |
 | Stage 4: webpage for drawings and messages | Designed, not coded |
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
 | Stage 6: shared pet and reminders | Designed, not coded |
@@ -38,7 +38,9 @@ A probe build (BLE + Wi-Fi + TLS + the display driver, no feature code) used 95%
 
 `firmware/stage3/EmotionSync` is written and compiles clean (68% of 1.9MB, 18% RAM): `settings_store.h` (robot ID + Wi-Fi creds in NVS, never compiled in), `wifi_manager.h` (non-blocking STA connect/retry), `ble_manager.h` (the setup service, matching `webpage/index.html`'s UUIDs exactly, passkey pairing via the OLED), `ota_manager.h` (HTTPS download, SHA-256 verified before anything is switched, plus a manual boot-counter rollback since Arduino-ESP32 doesn't enable the IDF's automatic rollback by default). A 5-second touch hold enters setup mode; the OLED swaps to a dedicated setup screen with the passkey and live status.
 
-**Not yet run on real hardware.** Needs testing in this order: fresh Wi-Fi setup from the webpage, a wrong password shows an error and allows retry, reboot reconnects by itself, the face stays smooth throughout, and only once all of that passes, an actual OTA update (built as a second `.bin`) to confirm the rollback path.
+**Flashed and tested on real hardware on 2026-12-29: BLE Wi-Fi setup passed end to end.** Boot confirmed healthy (the rollback self-check). A 5-second hold started setup mode (advertised as `emobotQ`), the phone connected over BLE, wrote the SSID ("<redacted home Wi-Fi SSID>") and password, the robot connected and got an IP, and setup mode turned itself off automatically once Wi-Fi came up. Wi-Fi then briefly dropped and reconnected by itself with no help, proving the retry logic too. The face kept animating throughout; no crash or reboot.
+
+Still needed before stage 3 is fully confirmed: a wrong password shows an error and allows retry, reboot reconnects by itself from a cold boot, and an actual OTA update (built as a second `.bin`) to confirm the download+verify+rollback path, which has not been exercised yet.
 
 ## 4. Next steps
 

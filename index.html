@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmotionSync setup</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; line-height: 1.5; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  p.sub { color: #777; margin-top: 0; }
+  section { border: 1px solid #ccc3; border-radius: 12px; padding: 16px; margin: 16px 0; }
+  h2 { font-size: 1rem; margin-top: 0; }
+  label { display: block; font-size: 0.85rem; margin: 10px 0 4px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 1rem; border-radius: 8px; border: 1px solid #ccc; }
+  button { width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; border: none; background: #4a6cf7; color: white; margin-top: 12px; cursor: pointer; }
+  button:disabled { background: #9aa6e8; cursor: not-allowed; }
+  button.secondary { background: #e6e8f3; color: #333; }
+  #status { font-size: 0.9rem; padding: 10px; border-radius: 8px; background: #f2f2f2; margin-top: 12px; white-space: pre-wrap; }
+  .hidden { display: none; }
+  .net-btn { text-align: left; background: #f2f2f2; color: #222; margin-top: 8px; font-size: 0.9rem; padding: 10px; }
+  .warn { color: #b00; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+  <h1>EmotionSync setup</h1>
+  <p class="sub">Connect over Bluetooth to set your robot's Wi-Fi, or check for a firmware update.</p>
+  <p class="warn" id="btWarn">Web Bluetooth needs Chrome on Android or desktop, over HTTPS, and does not work in Safari/iOS.</p>
+
+  <section>
+    <h2>1. Connect</h2>
+    <button id="connectBtn">Connect to robot</button>
+    <div id="status">Not connected.</div>
+  </section>
+
+  <section id="wifiSection" class="hidden">
+    <h2>2. Wi-Fi</h2>
+    <label>Robot</label>
+    <select id="robotId">
+      <option value="A">Robot A</option>
+      <option value="B">Robot B</option>
+    </select>
+
+    <label>Nearby networks</label>
+    <button id="scanBtn" class="secondary">Scan for networks</button>
+    <div id="networkList"></div>
+
+    <label>Network name (SSID)</label>
+    <input id="ssid" placeholder="Type or pick above">
+    <label>Password</label>
+    <input id="password" type="password" placeholder="Wi-Fi password">
+    <button id="saveWifiBtn">Save and connect</button>
+  </section>
+
+  <section id="otaSection" class="hidden">
+    <h2>3. Firmware</h2>
+    <div id="fwVersion">Current version: --</div>
+    <button id="checkUpdateBtn" class="secondary">Check for update</button>
+  </section>
+
+  <script>
+    // Must match firmware/stage3's BLE setup service exactly once that is coded.
+    const SETUP_SERVICE      = '7e1a0001-9c3e-4a2d-8f1b-c4d5e6f7a8b9';
+    const CHAR_SCAN_LIST     = '7e1a0002-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/notify, JSON array of SSIDs
+    const CHAR_SSID          = '7e1a0003-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write
+    const CHAR_PASSWORD      = '7e1a0004-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, no read
+    const CHAR_ROBOT_ID      = '7e1a0005-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/write, 'A' or 'B'
+    const CHAR_STATUS        = '7e1a0006-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // notify, "idle"/"connecting"/"connected"/"failed: <reason>"
+    const CHAR_FW_VERSION    = '7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read
+    const CHAR_UPDATE        = '7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {version,url,sha256}
+
+    const statusEl = document.getElementById('status');
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    let chars = {};
+
+    function setStatus(text) { statusEl.textContent = text; }
+
+    if (!navigator.bluetooth) {
+      document.getElementById('btWarn').style.fontWeight = 'bold';
+      setStatus('Web Bluetooth is not available in this browser.');
+      document.getElementById('connectBtn').disabled = true;
+    }
+
+    document.getElementById('connectBtn').addEventListener('click', async () => {
+      try {
+        setStatus('Choose your robot in the pairing dialog…');
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SETUP_SERVICE] }],
+        });
+        setStatus('Connecting to ' + (device.name || 'robot') + '…');
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SETUP_SERVICE);
+
+        chars.scan    = await service.getCharacteristic(CHAR_SCAN_LIST);
+        chars.ssid    = await service.getCharacteristic(CHAR_SSID);
+        chars.pass    = await service.getCharacteristic(CHAR_PASSWORD);
+        chars.robotId = await service.getCharacteristic(CHAR_ROBOT_ID);
+        chars.status  = await service.getCharacteristic(CHAR_STATUS);
+        chars.fw      = await service.getCharacteristic(CHAR_FW_VERSION);
+        chars.update  = await service.getCharacteristic(CHAR_UPDATE);
+
+        await chars.status.startNotifications();
+        chars.status.addEventListener('characteristicvaluechanged', (e) => {
+          setStatus('Robot: ' + dec.decode(e.target.value));
+        });
+
+        const fwValue = await chars.fw.readValue();
+        document.getElementById('fwVersion').textContent = 'Current version: ' + dec.decode(fwValue);
+
+        document.getElementById('wifiSection').classList.remove('hidden');
+        document.getElementById('otaSection').classList.remove('hidden');
+        setStatus('Connected.');
+      } catch (err) {
+        setStatus('Connect failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('scanBtn').addEventListener('click', async () => {
+      try {
+        setStatus('Scanning…');
+        const value = await chars.scan.readValue();
+        const networks = JSON.parse(dec.decode(value) || '[]');
+        const list = document.getElementById('networkList');
+        list.innerHTML = '';
+        networks.forEach((ssid) => {
+          const btn = document.createElement('button');
+          btn.className = 'net-btn';
+          btn.textContent = ssid;
+          btn.addEventListener('click', () => { document.getElementById('ssid').value = ssid; });
+          list.appendChild(btn);
+        });
+        setStatus(networks.length ? 'Pick a network below, or type your own.' : 'No networks found. Type the SSID manually.');
+      } catch (err) {
+        setStatus('Scan failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('saveWifiBtn').addEventListener('click', async () => {
+      const ssid = document.getElementById('ssid').value.trim();
+      const password = document.getElementById('password').value;
+      const robotId = document.getElementById('robotId').value;
+      if (!ssid) { setStatus('Enter a network name first.'); return; }
+      try {
+        await chars.robotId.writeValueWithResponse(enc.encode(robotId));
+        await chars.pass.writeValueWithResponse(enc.encode(password));
+        await chars.ssid.writeValueWithResponse(enc.encode(ssid)); // write SSID last: it starts the connection attempt
+        setStatus('Sent. Watching for the robot to connect…');
+      } catch (err) {
+        setStatus('Save failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('checkUpdateBtn').addEventListener('click', async () => {
+      try {
+        setStatus('Checking for an update…');
+        const res = await fetch('manifest.json', { cache: 'no-store' });
+        const manifest = await res.json();
+        const payload = JSON.stringify(manifest);
+        await chars.update.writeValueWithResponse(enc.encode(payload));
+        setStatus('Sent update ' + manifest.version + ' to the robot. It will reboot when done.');
+      } catch (err) {
+        setStatus('Update check failed: ' + err.message);
+      }
+    });
+  </script>
+</body>
+</html>

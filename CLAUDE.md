@@ -4,17 +4,17 @@ A pair of cute, rechargeable ESP32 robots that show animated emotions, react to 
 
 ## State on 2026-12-29
 
-- Stage 1 (hardware test) and stage 2 (animated face) are written and compile. Neither has run on a real ESP32 yet.
-- The first upload stopped because COM3 was not there. The updated script found the ESP32 on COM4 (CH9102 USB chip) and started compiling at 18:22 India time. No upload result was in the log when this was written, so read `logs\stage1-log.txt` first.
-- Stages 3 to 6 (internet link, webpage, sync and power, shared pet) are designed but not coded.
+- Stage 1 (hardware test) and stage 2 (animated face) **both passed on the real ESP32** (COM4, CH9102 USB chip). The OLED turned out to be an SH1106 clone sold as "SSD1306"; both stages were switched to the Adafruit SH110X driver, which fixed an unclear picture.
+- Stage 2's full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet; only the idle face, blinking and touch reactions were confirmed during the 60-second automated listen.
+- Now adding to stage 3: BLE Wi-Fi provisioning from an Android phone (Web Bluetooth, no app store) and over-the-air firmware updates. Designed in the docs, not coded yet.
+- Stages 4 to 6 (webpage for drawings/messages, sync and power, shared pet) are designed but not coded.
 - The 3D-printed body in `enclosure` is designed but not printed. It comes last.
 
 ## Next step
 
-1. If `logs\stage1-log.txt` has no `[RESULT] FINISHED` line, run `flash-robot.cmd` for stage 1. It uploads, reads the serial output for 60 seconds and writes `logs\stage1-log.txt`. It ends with a pause that needs a key press.
-2. While it reads, ask the user to tap the touch sensor 5 times and hold it for 2 seconds. Ask what the OLED and LED show, because the log cannot tell.
-3. Fix any failure, then run `flash-robot.cmd 2` for the animated face.
-4. Start stage 3 only after both stages pass on the real robot.
+1. Check flash size headroom (BLE + Wi-Fi + TLS can overflow the default partition scheme) before building stage 3.
+2. Build stage 3: NVS-stored Wi-Fi credentials and robot ID (never compiled into the `.bin`, since OTA makes it public), BLE setup mode with an encrypted pairing passkey, then OTA.
+3. Confirm the private-vs-public repo decision before publishing any webpage or OTA binary.
 
 This folder is already a Git repository, and its first commit is pushed to https://github.com/adityak1911/Emosync. `create-github-repo.cmd` did that and does not need to run again. Not checked yet: whether its last step, inviting jenybhatt as a collaborator, worked. The master plan still lists the repo as not created, which is out of date.
 

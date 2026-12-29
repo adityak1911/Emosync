@@ -12,30 +12,32 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 
 | Part | State |
 | --- | --- |
-| Stage 1: OLED, touch and LED test | Code written, compiles, logic tested on a PC. **Never run on a real ESP32** |
-| Stage 2: animated face | Same as stage 1 |
-| Upload script | Finds the ESP32 on COM4. Upload not confirmed yet (section 3) |
-| Stage 3: Wi-Fi and secure messages | Designed, not coded |
+| Stage 1: OLED, touch and LED test | **Passed on real hardware** on 2026-12-29: boot, OLED picture, LED heartbeat, short and long touch all confirmed by eye after switching the OLED driver to SH110X |
+| Stage 2: animated face | **Passed on real hardware** on 2026-12-29: idle face, blinking, short and long touch reactions all confirmed by eye during the 60-second automated listen. The full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet |
+| Upload script | Finds the ESP32 on COM4. Confirmed working |
+| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | Designed, not coded. Now also covers BLE Wi-Fi provisioning from an Android phone and over-the-air updates (section 8) |
 | Stage 4: webpage for drawings and messages | Designed, not coded |
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
 | Stage 6: shared pet and reminders | Designed, not coded |
 | 3D-printed body | Designed, not printed |
 | GitHub repo "Emosync" | First commit pushed to `adityak1911/Emosync`. The invitation to jenybhatt is not confirmed |
 
-## 3. What happened with the first upload
+## 3. What happened with stage 1
 
-The ESP32 is on **COM4** and uses a CH9102 USB chip. The first run looked for COM3 and stopped, so the script now finds the port by itself.
+The ESP32 is on **COM4** and uses a CH9102 USB chip. The first run looked for COM3 and stopped; the script now finds the port by itself.
 
-The second run started on 29 December at 18:22 local time. It found the ESP32, Arduino IDE, board package 3.3.11 and the display libraries, then began compiling. When the log was last read at 18:24, the compile had not finished and nothing had been uploaded. Read `logs\stage1-log.txt` for what happened after that.
+The first successful upload passed every automated check (boot, OLED answered, short and long touch) but the OLED picture was unclear. The OLED turned out to be an SH1106 clone sold as "0.96 inch SSD1306"; the firmware was using the SSD1306 driver, which sends commands that panel doesn't fully support. Switching `display_manager.h` in both stage 1 and stage 2 to the Adafruit SH110X/SH1106G driver fixed it. Re-flashed and re-tested: boot, OLED (clean picture), LED heartbeat, short touch and long touch all confirmed on the real robot on 2026-12-29. Pushed to GitHub.
+
+### What happened with stage 2
+
+The first flash attempt found no ESP32 (it had come unplugged). After reconnecting, it uploaded and ran cleanly: boot, OLED, idle face animation, blinking and touch reactions ("surprised, then happy" on a tap, "love, then happy" on a hold) all showed correctly during the 60-second listen. The full ten-expression tour (typing `t`) still needs a Serial Monitor session, since the flash script only listens, it cannot send keystrokes.
 
 ## 4. Next steps
 
-1. Wire the parts as in section 5, with USB unplugged.
-2. Double-click `flash-robot.cmd`. It installs the ESP32 board package and libraries if needed, uploads stage 1 and reads the board for 60 seconds.
-3. When the yellow text appears, wait 3 seconds, tap the touch sensor 5 times and hold it for 2 seconds.
-4. Read `logs\stage1-log.txt`. Check by eye that the OLED shows a frame and a sliding block, and that the LED beats softly.
-5. When stage 1 passes, run `flash-robot.cmd 2` in a terminal for the animated face, and use the tests in `docs\stage2-animated-face.md`.
-6. Start stage 3 only when both stages work on the real robot.
+1. Check flash size headroom before adding BLE, Wi-Fi and TLS to one firmware image; switch the partition scheme to `min_spiffs` if needed, so OTA still has two app slots.
+2. Build stage 3: move `ROBOT_ID`, the Wi-Fi SSID and password into NVS (never compiled into the `.bin`, since OTA makes it public) with a BLE setup mode, encrypted pairing with a passkey shown on the OLED, and a Web Bluetooth setup page (Android/desktop Chrome only; no iOS Safari support, confirmed acceptable).
+3. Fix the OTA design before building it: rollback is not automatic in Arduino-ESP32 without calling `esp_ota_mark_app_valid_cancel_rollback()` after a health check, so "cannot brick the robot" does not hold yet.
+4. Confirm the private-vs-public repo decision (open since section 2) before publishing the webpage, the OTA manifest or any `.bin`.
 
 ## 5. Hardware
 

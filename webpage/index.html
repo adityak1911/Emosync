@@ -5,58 +5,159 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EmotionSync setup</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; line-height: 1.5; }
-  h1 { font-size: 1.4rem; margin-bottom: 4px; }
-  p.sub { color: #777; margin-top: 0; }
-  section { border: 1px solid #ccc3; border-radius: 12px; padding: 16px; margin: 16px 0; }
-  h2 { font-size: 1rem; margin-top: 0; }
-  label { display: block; font-size: 0.85rem; margin: 10px 0 4px; }
-  input, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 1rem; border-radius: 8px; border: 1px solid #ccc; }
-  button { width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; border: none; background: #4a6cf7; color: white; margin-top: 12px; cursor: pointer; }
-  button:disabled { background: #9aa6e8; cursor: not-allowed; }
-  button.secondary { background: #e6e8f3; color: #333; }
-  #status { font-size: 0.9rem; padding: 10px; border-radius: 8px; background: #f2f2f2; margin-top: 12px; white-space: pre-wrap; }
-  .hidden { display: none; }
-  .net-btn { text-align: left; background: #f2f2f2; color: #222; margin-top: 8px; font-size: 0.9rem; padding: 10px; }
-  .warn { color: #b00; font-size: 0.85rem; }
+  :root {
+    color-scheme: light dark;
+    --accent: #6366f1;
+    --accent-2: #a855f7;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --card-bg: rgba(255,255,255,0.72);
+    --card-border: rgba(255,255,255,0.5);
+    --text: #1f2330;
+    --muted: #6b7280;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --card-bg: rgba(30,32,48,0.62); --card-border: rgba(255,255,255,0.08); --text: #f0f1f8; --muted: #9aa0b4; }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text); font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    background: radial-gradient(circle at 20% 0%, #818cf855 0%, transparent 45%),
+                radial-gradient(circle at 90% 20%, #f472b655 0%, transparent 40%),
+                linear-gradient(160deg, #eef0ff 0%, #f7eefc 55%, #eafcf5 100%);
+    background-attachment: fixed;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: radial-gradient(circle at 20% 0%, #4338ca40 0%, transparent 45%),
+                        radial-gradient(circle at 90% 20%, #a21caf40 0%, transparent 40%),
+                        linear-gradient(160deg, #0f1020 0%, #15121f 55%, #0c1a16 100%); }
+  }
+
+  .wrap { max-width: 480px; margin: 0 auto; padding: 36px 18px 56px; }
+
+  header { text-align: center; margin-bottom: 26px; opacity: 0; animation: riseIn .6s ease forwards; }
+  .bot-icon {
+    width: 64px; height: 64px; margin: 0 auto 12px; display: grid; place-items: center;
+    font-size: 32px; border-radius: 20px; color: white;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 10px 30px -8px #6366f199;
+    animation: floaty 3.4s ease-in-out infinite;
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  p.sub { color: var(--muted); margin: 0; font-size: 0.92rem; }
+  p.warn { color: var(--warn); font-size: 0.78rem; margin: 10px 0 0; }
+
+  .card {
+    background: var(--card-bg); border: 1px solid var(--card-border);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: 18px; padding: 20px; margin: 16px 0;
+    box-shadow: 0 8px 30px -14px rgba(20,20,50,0.25);
+    opacity: 0; transform: translateY(14px);
+    animation: riseIn .55s ease forwards;
+  }
+  .card:nth-of-type(1) { animation-delay: .08s; }
+  .card:nth-of-type(2) { animation-delay: .16s; }
+  .card:nth-of-type(3) { animation-delay: .24s; }
+
+  .card.hidden { display: none; }
+  .card.revealing { display: block; animation: riseIn .45s ease forwards; }
+
+  .step-label { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  .step-num { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: white; display: grid; place-items: center; font-size: 0.68rem; }
+  h2 { font-size: 1.02rem; margin: 0 0 12px; }
+
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin: 14px 0 6px; }
+  input, select {
+    width: 100%; padding: 11px 12px; font-size: 0.96rem; border-radius: 10px;
+    border: 1px solid #c9ccda; background: rgba(255,255,255,0.6); color: var(--text);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  @media (prefers-color-scheme: dark) { input, select { background: rgba(255,255,255,0.06); border-color: #3a3d55; } }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px #6366f133; }
+
+  button {
+    width: 100%; padding: 13px; font-size: 0.96rem; font-weight: 600; border-radius: 12px; border: none;
+    color: white; margin-top: 14px; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 6px 18px -6px #6366f199;
+    transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+  }
+  button:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -6px #6366f1aa; }
+  button:active { transform: translateY(0) scale(.98); }
+  button:disabled { background: #a6a9c2; box-shadow: none; cursor: not-allowed; transform: none; }
+  button.secondary { background: rgba(99,102,241,0.12); color: var(--accent); box-shadow: none; }
+  button.secondary:hover { background: rgba(99,102,241,0.2); }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 10px; font-size: 0.86rem;
+    padding: 11px 14px; border-radius: 12px; margin-top: 14px;
+    background: rgba(107,114,128,0.1); color: var(--text);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .dot.busy { background: var(--warn); animation: pulse 1.1s ease-in-out infinite; }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  #statusText { white-space: pre-wrap; }
+
+  .net-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .net-btn {
+    width: 100%; text-align: left; background: rgba(99,102,241,0.08); color: var(--text);
+    box-shadow: none; margin: 0; font-size: 0.88rem; font-weight: 500; padding: 10px 12px;
+    opacity: 0; animation: slideIn .3s ease forwards;
+  }
+  .net-btn:hover { background: rgba(99,102,241,0.16); }
+
+  .fw-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.86rem; color: var(--muted); }
+
+  @keyframes riseIn { to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.5); } }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 </style>
 </head>
 <body>
-  <h1>EmotionSync setup</h1>
-  <p class="sub">Connect over Bluetooth to set your robot's Wi-Fi, or check for a firmware update.</p>
-  <p class="warn" id="btWarn">Web Bluetooth needs Chrome on Android or desktop, over HTTPS, and does not work in Safari/iOS.</p>
+  <div class="wrap">
+    <header>
+      <div class="bot-icon">🤖</div>
+      <h1>EmotionSync setup</h1>
+      <p class="sub">Connect over Bluetooth to set your robot's Wi‑Fi or check for updates.</p>
+      <p class="warn" id="btWarn">Needs Chrome on Android or desktop, over HTTPS — not supported in Safari/iOS.</p>
+    </header>
 
-  <section>
-    <h2>1. Connect</h2>
-    <button id="connectBtn">Connect to robot</button>
-    <div id="status">Not connected.</div>
-  </section>
+    <div class="card">
+      <div class="step-label"><span class="step-num">1</span> Connect</div>
+      <button id="connectBtn">Connect to robot</button>
+      <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">Not connected.</span></div>
+    </div>
 
-  <section id="wifiSection" class="hidden">
-    <h2>2. Wi-Fi</h2>
-    <label>Robot</label>
-    <select id="robotId">
-      <option value="A">Robot A</option>
-      <option value="B">Robot B</option>
-    </select>
+    <div class="card hidden" id="wifiSection">
+      <div class="step-label"><span class="step-num">2</span> Wi‑Fi</div>
+      <label>Robot</label>
+      <select id="robotId">
+        <option value="A">Robot A</option>
+        <option value="B">Robot B</option>
+      </select>
 
-    <label>Nearby networks</label>
-    <button id="scanBtn" class="secondary">Scan for networks</button>
-    <div id="networkList"></div>
+      <label>Nearby networks</label>
+      <button id="scanBtn" class="secondary">Scan for networks</button>
+      <div class="net-list" id="networkList"></div>
 
-    <label>Network name (SSID)</label>
-    <input id="ssid" placeholder="Type or pick above">
-    <label>Password</label>
-    <input id="password" type="password" placeholder="Wi-Fi password">
-    <button id="saveWifiBtn">Save and connect</button>
-  </section>
+      <label>Network name (SSID)</label>
+      <input id="ssid" placeholder="Type or pick above">
+      <label>Password</label>
+      <input id="password" type="password" placeholder="Wi-Fi password">
+      <button id="saveWifiBtn">Save and connect</button>
+    </div>
 
-  <section id="otaSection" class="hidden">
-    <h2>3. Firmware</h2>
-    <div id="fwVersion">Current version: --</div>
-    <button id="checkUpdateBtn" class="secondary">Check for update</button>
-  </section>
+    <div class="card hidden" id="otaSection">
+      <div class="step-label"><span class="step-num">3</span> Firmware</div>
+      <div class="fw-row"><span>Current version</span><strong id="fwVersion">--</strong></div>
+      <button id="checkUpdateBtn" class="secondary">Check for update</button>
+    </div>
+  </div>
 
   <script>
     // Must match firmware/stage3's BLE setup service exactly once that is coded.
@@ -69,15 +170,31 @@
     const CHAR_FW_VERSION    = '7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read
     const CHAR_UPDATE        = '7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {version,url,sha256}
 
-    const statusEl = document.getElementById('status');
+    const statusDot  = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
     const enc = new TextEncoder();
     const dec = new TextDecoder();
     let chars = {};
 
-    function setStatus(text) { statusEl.textContent = text; }
+    // Colors/animates the status dot from keywords in the message, so the
+    // connecting/connected/failed state is always visible, not just read.
+    function setStatus(text) {
+      statusText.textContent = text;
+      const t = text.toLowerCase();
+      statusDot.className = 'dot';
+      if (/fail|error|wrong|lost/.test(t)) statusDot.classList.add('bad');
+      else if (/connected|sent|ready/.test(t)) statusDot.classList.add('ok');
+      else if (/connecting|pairing|choose|scanning|checking|watching/.test(t)) statusDot.classList.add('busy');
+    }
+
+    function reveal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('revealing');
+    }
 
     if (!navigator.bluetooth) {
-      document.getElementById('btWarn').style.fontWeight = 'bold';
+      document.getElementById('btWarn').style.fontWeight = '700';
       setStatus('Web Bluetooth is not available in this browser.');
       document.getElementById('connectBtn').disabled = true;
     }
@@ -106,10 +223,10 @@
         });
 
         const fwValue = await chars.fw.readValue();
-        document.getElementById('fwVersion').textContent = 'Current version: ' + dec.decode(fwValue);
+        document.getElementById('fwVersion').textContent = dec.decode(fwValue);
 
-        document.getElementById('wifiSection').classList.remove('hidden');
-        document.getElementById('otaSection').classList.remove('hidden');
+        reveal('wifiSection');
+        reveal('otaSection');
         setStatus('Connected.');
       } catch (err) {
         setStatus('Connect failed: ' + err.message);
@@ -123,10 +240,11 @@
         const networks = JSON.parse(dec.decode(value) || '[]');
         const list = document.getElementById('networkList');
         list.innerHTML = '';
-        networks.forEach((ssid) => {
+        networks.forEach((ssid, i) => {
           const btn = document.createElement('button');
           btn.className = 'net-btn';
-          btn.textContent = ssid;
+          btn.style.animationDelay = (i * 0.04) + 's';
+          btn.textContent = '📶 ' + ssid;
           btn.addEventListener('click', () => { document.getElementById('ssid').value = ssid; });
           list.appendChild(btn);
         });

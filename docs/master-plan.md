@@ -228,7 +228,7 @@ Once Wi-Fi exists in stage 3, new firmware can be installed without a USB cable.
 - **Safety:** the robot downloads to the inactive flash partition, checks the SHA-256 before doing anything else, and only switches partitions after that check passes. The ESP32's own rollback feature reverts to the previous firmware if the new one fails to start cleanly, so a bad update cannot brick the robot.
 - **While it downloads:** the face, touch and heartbeat keep running, because the download runs in its own task, same as the other network work. The robot briefly pauses everything only for the few seconds it takes to write the verified image and reboot.
 - **Never on a reaction:** an update never starts by itself from a mood or a touch; it only starts from an explicit command, same rule as not sending a reaction on as a new emotion.
-- **Depends on:** the open decision on a public vs. private repo (section 10). A public release file is the simplest path; a private repo needs another public location for just the signed binary.
+- **Hosting:** the repo is public (decided 2026-12-29), so the manifest and `.bin` are served straight from this repo, such as GitHub Pages, with no second repo needed.
 
 ### Arduino setup
 
@@ -392,11 +392,10 @@ Do these in order with a multimeter, on one robot. Stop at the first wrong readi
 
 ### Needed from Shiva
 
-- [ ] Run the stage 1 tests, then the stage 2 tests, and share which ones passed.
+- [x] Run the stage 1 tests, then the stage 2 tests, and share which ones passed. Both passed on real hardware on 2026-12-29.
 - [ ] Ask the battery seller for the maximum charge current (1 A or more is needed), cut-off voltage and connector.
-- [ ] [Connect GitHub](https://claude.ai/connect-github) so the Emosync repo can be created.
-- [ ] Choose how jenybhatt joins: collaborator on a personal repo, or full admin through a free GitHub organization.
-- [ ] Choose a private or public repo. Free GitHub Pages hosting needs a public one.
+- [x] [Connect GitHub](https://claude.ai/connect-github) so the Emosync repo can be created. Done; jenybhatt is a confirmed collaborator.
+- [x] Choose a private or public repo. Made public on 2026-12-29, so GitHub Pages and OTA files can live in this repo.
 
 ### Still to design
 

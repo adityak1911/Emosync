@@ -20,7 +20,7 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
 | Stage 6: shared pet and reminders | Designed, not coded |
 | 3D-printed body | Designed, not printed |
-| GitHub repo "Emosync" | First commit pushed to `adityak1911/Emosync`. The invitation to jenybhatt is not confirmed |
+| GitHub repo "Emosync" | **Public** (Shiva's choice, 2026-12-29), so GitHub Pages and OTA files can live in this repo. jenybhatt's collaborator invite is confirmed accepted |
 
 ## 3. What happened with stage 1
 
@@ -37,7 +37,7 @@ The first flash attempt found no ESP32 (it had come unplugged). After reconnecti
 1. Check flash size headroom before adding BLE, Wi-Fi and TLS to one firmware image; switch the partition scheme to `min_spiffs` if needed, so OTA still has two app slots.
 2. Build stage 3: move `ROBOT_ID`, the Wi-Fi SSID and password into NVS (never compiled into the `.bin`, since OTA makes it public) with a BLE setup mode, encrypted pairing with a passkey shown on the OLED, and a Web Bluetooth setup page (Android/desktop Chrome only; no iOS Safari support, confirmed acceptable).
 3. Fix the OTA design before building it: rollback is not automatic in Arduino-ESP32 without calling `esp_ota_mark_app_valid_cancel_rollback()` after a health check, so "cannot brick the robot" does not hold yet.
-4. Confirm the private-vs-public repo decision (open since section 2) before publishing the webpage, the OTA manifest or any `.bin`.
+4. The repo is now public, so host the webpage, OTA manifest and `.bin` right here (e.g. GitHub Pages) rather than a separate repo. Nothing secret (Wi-Fi password, pairing key) may ever be committed, since the whole history is now visible to anyone.
 
 ## 5. Hardware
 

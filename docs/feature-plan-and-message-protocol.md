@@ -27,6 +27,20 @@ Battery power and the 3D-printed body continue alongside and join when both robo
 - **Reminders:** the webpage sends up to eight dates to a robot, which keeps them in its own memory and shows them on the day, even offline.
 - **Push button:** steps through face, clock and pet. A touch still gives affection.
 - **Over-the-air updates:** a `command` message with `data.action = "update"` carries a version, a download URL and a SHA-256 checksum. The robot fetches the file over HTTPS, verifies the checksum, writes it to the inactive flash partition and only switches to it after the check passes. The ESP32's own rollback feature reverts to the previous firmware if the new one fails to boot, so a bad file cannot brick the robot. Like every command, it needs the pairing key, and it never starts by itself from a mood or a touch.
+- **BLE Wi-Fi setup:** a 5-second touch hold starts BLE advertising for setup only (it stops once Wi-Fi connects or after a timeout). The page in `webpage/index.html` is the client. Service and characteristic UUIDs (placeholders until `ble_manager.h` is coded, but the page already uses these, so firmware must match exactly):
+
+  | Characteristic | UUID | Access | Carries |
+  | --- | --- | --- | --- |
+  | Setup service | `7e1a0001-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | — | — |
+  | Wi-Fi scan list | `7e1a0002-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Read | JSON array of nearby SSIDs |
+  | SSID | `7e1a0003-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Write | Writing this starts the connection attempt; write robot ID and password first |
+  | Password | `7e1a0004-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Write only | Never readable back |
+  | Robot ID | `7e1a0005-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Read/write | `A` or `B` |
+  | Status | `7e1a0006-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Notify | `idle`, `connecting`, `connected`, or `failed: <reason>` |
+  | Firmware version | `7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Read | Same string as `status`'s firmware version field |
+  | Update command | `7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Write | The same `{version,url,sha256}` object as the MQTT `update` command |
+
+  Pairing must require the passkey shown on the OLED (not "just works" mode), so a stranger nearby cannot read or set the Wi-Fi password.
 
 ## Differences from the picture
 

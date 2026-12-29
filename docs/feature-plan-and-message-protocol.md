@@ -40,6 +40,7 @@ Battery power and the 3D-printed body continue alongside and join when both robo
   | Status | `7e1a0006-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Notify | `idle`, `connecting`, `connected`, or `failed: <reason>` |
   | Firmware version | `7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Read | Same string as `status`'s firmware version field |
   | Update command | `7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Write | The same `{version,url,sha256}` object as the MQTT `update` command |
+  | Wi-Fi info | `7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9` | Read/notify | `{ssid,connected,ip,robotId}` — the webpage's device-details panel |
 
   Pairing must require the passkey shown on the OLED (not "just works" mode), so a stranger nearby cannot read or set the Wi-Fi password.
 

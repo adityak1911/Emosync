@@ -44,8 +44,9 @@ constexpr const char* BLE_CHAR_ROBOT_ID   = "7e1a0005-9c3e-4a2d-8f1b-c4d5e6f7a8b
 constexpr const char* BLE_CHAR_STATUS     = "7e1a0006-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_FW_VERSION = "7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_UPDATE     = "7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
+constexpr const char* BLE_CHAR_WIFI_INFO  = "7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr uint32_t BLE_SETUP_TIMEOUT_MS   = 180000;  // give up advertising after 3 minutes idle
-constexpr const char* FIRMWARE_VERSION    = "3.0.0";
+constexpr const char* FIRMWARE_VERSION    = "3.1.1";
 
 // ---------- Wi-Fi ----------
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;

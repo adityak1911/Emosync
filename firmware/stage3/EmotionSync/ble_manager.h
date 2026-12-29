@@ -36,17 +36,20 @@ class BleManager {
     statusChar_ = svc->createCharacteristic(BLE_CHAR_STATUS, NIMBLE_PROPERTY::NOTIFY);
     fwChar_ = svc->createCharacteristic(BLE_CHAR_FW_VERSION, NIMBLE_PROPERTY::READ);
     updateChar_ = svc->createCharacteristic(BLE_CHAR_UPDATE, NIMBLE_PROPERTY::WRITE);
+    wifiInfoChar_ = svc->createCharacteristic(BLE_CHAR_WIFI_INFO, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
 
     scanCb_.owner = this; scanCb_.field = Field::Scan;
     ssidCb_.owner = this; ssidCb_.field = Field::Ssid;
     passCb_.owner = this; passCb_.field = Field::Password;
     robotIdCb_.owner = this; robotIdCb_.field = Field::RobotId;
     updateCb_.owner = this; updateCb_.field = Field::Update;
+    wifiInfoCb_.owner = this; wifiInfoCb_.field = Field::WifiInfo;
     scanChar_->setCallbacks(&scanCb_);
     ssidChar_->setCallbacks(&ssidCb_);
     passChar_->setCallbacks(&passCb_);
     robotIdChar_->setCallbacks(&robotIdCb_);
     updateChar_->setCallbacks(&updateCb_);
+    wifiInfoChar_->setCallbacks(&wifiInfoCb_);
 
     fwChar_->setValue(std::string(FIRMWARE_VERSION));
     robotIdChar_->setValue(std::string(1, settings_->robotId()));
@@ -68,6 +71,7 @@ class BleManager {
     inSetupMode_ = true;
     setupStarted_ = millis();
     lastStatusSent_ = "";
+    lastWifiInfoSent_ = "";
     Serial.printf("[BLE] Setup mode on, advertising as %s\n", name);
   }
 
@@ -82,17 +86,25 @@ class BleManager {
   void update() {
     if (!inSetupMode_) return;
 
-    if (wifi_->isConnected() || millis() - setupStarted_ >= BLE_SETUP_TIMEOUT_MS) {
-      stopSetupMode();
-      return;
-    }
-
+    // Send the final "Connected" status and Wi-Fi info before stopping
+    // setup mode, not after: otherwise the phone never sees them.
     String status = currentStatus();
     if (status != lastStatusSent_) {
       lastStatusSent_ = status;
       statusChar_->setValue(std::string(status.c_str()));
       statusChar_->notify();
       Serial.printf("[BLE] Status: %s\n", status.c_str());
+    }
+
+    String info = wifiInfoJson();
+    if (info != lastWifiInfoSent_) {
+      lastWifiInfoSent_ = info;
+      wifiInfoChar_->setValue(std::string(info.c_str()));
+      wifiInfoChar_->notify();
+    }
+
+    if (wifi_->isConnected() || millis() - setupStarted_ >= BLE_SETUP_TIMEOUT_MS) {
+      stopSetupMode();
     }
   }
 
@@ -101,7 +113,7 @@ class BleManager {
   String statusForDisplay() { return currentStatus(); }
 
  private:
-  enum class Field { Scan, Ssid, Password, RobotId, Update };
+  enum class Field { Scan, Ssid, Password, RobotId, Update, WifiInfo };
 
   String currentStatus() {
     if (ota_->isBusy() || ota_->status().startsWith("updating")) return ota_->status();
@@ -111,6 +123,19 @@ class BleManager {
       case WifiState::Failed:     return "Wi-Fi failed, retry";
       default:                    return "Pairing...";
     }
+  }
+
+  // {"ssid":"saved SSID","connected":true/false,"ip":"...","robotId":"A"} -
+  // everything the webpage's device-details panel needs in one read.
+  String wifiInfoJson() {
+    String ip = wifi_->isConnected() ? WiFi.localIP().toString() : "";
+    String json = "{";
+    json += "\"ssid\":\"" + jsonEscape(settings_->ssid()) + "\",";
+    json += "\"connected\":" + String(wifi_->isConnected() ? "true" : "false") + ",";
+    json += "\"ip\":\"" + ip + "\",";
+    json += "\"robotId\":\"" + String(settings_->robotId()) + "\"";
+    json += "}";
+    return json;
   }
 
   static char randomSetupChar() {
@@ -154,6 +179,9 @@ class BleManager {
         c->setValue(std::string(json.c_str()));
         break;
       }
+      case Field::WifiInfo:
+        c->setValue(std::string(wifiInfoJson().c_str()));
+        break;
       default: break;
     }
   }
@@ -203,10 +231,12 @@ class BleManager {
   NimBLECharacteristic* statusChar_ = nullptr;
   NimBLECharacteristic* fwChar_ = nullptr;
   NimBLECharacteristic* updateChar_ = nullptr;
-  CharCallbacks scanCb_, ssidCb_, passCb_, robotIdCb_, updateCb_;
+  NimBLECharacteristic* wifiInfoChar_ = nullptr;
+  CharCallbacks scanCb_, ssidCb_, passCb_, robotIdCb_, updateCb_, wifiInfoCb_;
   ServerCallbacks serverCallbacks_;
   String pendingPassword_;
   String lastStatusSent_;
+  String lastWifiInfoSent_;
   bool inSetupMode_ = false;
   uint32_t setupStarted_ = 0;
   uint32_t lastPasskey_ = 0;

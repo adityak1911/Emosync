@@ -32,6 +32,10 @@ class WifiManager {
       if (WiFi.status() == WL_CONNECTED) {
         state_ = WifiState::Connected;
         Serial.printf("[WIFI] Connected, IP %s\n", WiFi.localIP().toString().c_str());
+        // TLS certificate checks (OTA) need the real time, not the 1970
+        // the ESP32 boots with. configTime() is non-blocking; ota_manager
+        // waits for a sane clock itself before it ever opens a connection.
+        configTime(0, 0, "pool.ntp.org", "time.google.com");
       } else if (now - attemptStart_ >= WIFI_CONNECT_TIMEOUT_MS) {
         state_ = WifiState::Failed;
         lastAttempt_ = now;

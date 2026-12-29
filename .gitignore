@@ -6,3 +6,5 @@ desktop.ini
 build/
 # Wi-Fi and MQTT credentials
 secrets.h
+# Serial logs can contain the tester's Wi-Fi SSID
+logs/

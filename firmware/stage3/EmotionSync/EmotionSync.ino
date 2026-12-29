@@ -68,9 +68,8 @@ void handleTouch() {
       Serial.println("[TOUCH] Long touch: love, then happy");
       face.playReaction(longReaction, 2);
       break;
-    case TouchEvent::SetupHold:
-      Serial.println("[TOUCH] 5s hold: entering BLE Wi-Fi setup");
-      ble.startSetupMode();
+    case TouchEvent::MenuHold:
+      Serial.println("[TOUCH] 10s hold: Settings (not built yet)");
       break;
     default:
       break;
@@ -105,8 +104,10 @@ void updateTour() {
   }
 }
 
-// Replaces the normal face while BLE setup mode is on: a distinct icon (not
-// one of the ten emotions) and one line of live status at the bottom.
+// Replaces the normal face while a phone is connected over BLE: a distinct
+// icon (not one of the ten emotions) and one line of live status at the
+// bottom. The robot is always advertising, but this screen (and the
+// passkey) only appear once someone actually connects.
 void drawSetupScreen(Adafruit_GFX& canvas, const String& status, uint32_t passkey) {
   canvas.setTextWrap(false);
   canvas.setTextSize(1);
@@ -150,8 +151,8 @@ void setup() {
   OtaManager::otaBootCheck();  // rolls back by itself if the last boot never got this far before
 
   settings.begin();
-  Serial.printf("\n[BOOT] EmotionSync stage 3, robot %c, firmware %s, ESP32 core %s\n",
-                settings.robotId(), FIRMWARE_VERSION, ESP_ARDUINO_VERSION_STR);
+  Serial.printf("\n[BOOT] EmotionSync stage 3, robot %lu, firmware %s, ESP32 core %s\n",
+                (unsigned long)settings.robotId(), FIRMWARE_VERSION, ESP_ARDUINO_VERSION_STR);
 
   // The LED starts first, so that it shows power even if something else fails.
   if (!led.begin()) Serial.println("[LED] PWM setup failed");
@@ -160,10 +161,11 @@ void setup() {
   face.begin();
   ble.begin(settings, wifi, ota);
 
-  if (settings.hasWifi()) wifi.connect(settings.ssid(), settings.password());
+  if (settings.hasWifi()) wifi.connect(settings.ssid(), settings.wifiPassword());
 
   Serial.println("[HELP] Type 0-9 for one expression, t for a tour, b for a blink");
-  Serial.println("[HELP] Hold the touch pad 5 s to start BLE Wi-Fi setup");
+  Serial.printf("[HELP] Bluetooth is always on: look for \"emoBot%lu\" and enter the passkey shown here\n",
+                (unsigned long)settings.robotId());
 }
 
 void loop() {
@@ -178,7 +180,7 @@ void loop() {
   face.updateFaceAnimation();
 
   if (display.beginFrame()) {
-    if (ble.isInSetupMode()) {
+    if (ble.isCentralConnected()) {
       drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
     } else {
       face.draw(display.canvas());

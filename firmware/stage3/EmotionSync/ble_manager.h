@@ -1,10 +1,13 @@
-// ble_manager.h - BLE Wi-Fi setup service, matching webpage/index.html exactly.
+// ble_manager.h - BLE setup service, matching webpage/index.html exactly.
 //
-// Only advertises while in setup mode (started by a 5-second touch hold),
-// so the robot is not discoverable or writable the rest of the time.
-// Pairing requires a passkey, generated fresh each session and shown on the
-// OLED (config.h's BLE_* UUIDs are the single source of truth; the webpage
-// has its own copy that must match).
+// Always advertising as "emoBot<ID>" whenever no phone is connected, so a
+// first-time user can find it without any gesture. Every characteristic
+// that reads or writes anything private requires an encrypted, authenticated
+// (passkey) link, so a stranger nearby can see the device but cannot read
+// or set anything without the passkey shown on the OLED.
+//
+// BLE_* UUIDs in config.h are the single source of truth; the webpage has
+// its own copy that must match exactly.
 #pragma once
 #include <NimBLEDevice.h>
 #include "config.h"
@@ -19,7 +22,10 @@ class BleManager {
     wifi_ = &wifi;
     ota_ = &ota;
 
-    NimBLEDevice::init("");
+    char name[16];
+    snprintf(name, sizeof(name), "emoBot%lu", (unsigned long)settings_->robotId());
+
+    NimBLEDevice::init(name);
     NimBLEDevice::setSecurityAuth(/*bonding=*/true, /*mitm=*/true, /*sc=*/true);
     NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
 
@@ -29,65 +35,79 @@ class BleManager {
 
     NimBLEService* svc = server_->createService(BLE_SETUP_SERVICE);
 
-    scanChar_ = svc->createCharacteristic(BLE_CHAR_SCAN_LIST, NIMBLE_PROPERTY::READ);
-    ssidChar_ = svc->createCharacteristic(BLE_CHAR_SSID, NIMBLE_PROPERTY::WRITE);
-    passChar_ = svc->createCharacteristic(BLE_CHAR_PASSWORD, NIMBLE_PROPERTY::WRITE);
-    robotIdChar_ = svc->createCharacteristic(BLE_CHAR_ROBOT_ID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE);
-    statusChar_ = svc->createCharacteristic(BLE_CHAR_STATUS, NIMBLE_PROPERTY::NOTIFY);
-    fwChar_ = svc->createCharacteristic(BLE_CHAR_FW_VERSION, NIMBLE_PROPERTY::READ);
-    updateChar_ = svc->createCharacteristic(BLE_CHAR_UPDATE, NIMBLE_PROPERTY::WRITE);
-    wifiInfoChar_ = svc->createCharacteristic(BLE_CHAR_WIFI_INFO, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+    const uint32_t roProt = NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN;
+    const uint32_t woProt = NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN;
+    const uint32_t notifyProt = NIMBLE_PROPERTY::NOTIFY;  // status/info are not secret by themselves
+
+    scanChar_    = svc->createCharacteristic(BLE_CHAR_SCAN_LIST, roProt | notifyProt);
+    ssidChar_    = svc->createCharacteristic(BLE_CHAR_SSID, woProt);
+    passChar_    = svc->createCharacteristic(BLE_CHAR_PASSWORD, woProt);
+    robotIdChar_ = svc->createCharacteristic(BLE_CHAR_ROBOT_ID, NIMBLE_PROPERTY::READ);  // public: it's in the BLE name too
+    statusChar_  = svc->createCharacteristic(BLE_CHAR_STATUS, notifyProt);
+    fwChar_      = svc->createCharacteristic(BLE_CHAR_FW_VERSION, NIMBLE_PROPERTY::READ);
+    updateChar_  = svc->createCharacteristic(BLE_CHAR_UPDATE, woProt);
+    wifiInfoChar_ = svc->createCharacteristic(BLE_CHAR_WIFI_INFO, roProt | notifyProt);
+    botPasswordChar_ = svc->createCharacteristic(BLE_CHAR_BOT_PASSWORD, roProt);
 
     scanCb_.owner = this; scanCb_.field = Field::Scan;
     ssidCb_.owner = this; ssidCb_.field = Field::Ssid;
     passCb_.owner = this; passCb_.field = Field::Password;
-    robotIdCb_.owner = this; robotIdCb_.field = Field::RobotId;
     updateCb_.owner = this; updateCb_.field = Field::Update;
     wifiInfoCb_.owner = this; wifiInfoCb_.field = Field::WifiInfo;
+    botPasswordCb_.owner = this; botPasswordCb_.field = Field::BotPassword;
     scanChar_->setCallbacks(&scanCb_);
     ssidChar_->setCallbacks(&ssidCb_);
     passChar_->setCallbacks(&passCb_);
-    robotIdChar_->setCallbacks(&robotIdCb_);
     updateChar_->setCallbacks(&updateCb_);
     wifiInfoChar_->setCallbacks(&wifiInfoCb_);
+    botPasswordChar_->setCallbacks(&botPasswordCb_);
 
     fwChar_->setValue(std::string(FIRMWARE_VERSION));
-    robotIdChar_->setValue(std::string(1, settings_->robotId()));
+    robotIdChar_->setValue(std::string(String(settings_->robotId()).c_str()));
 
     svc->start();
-  }
 
-  // Called by a 5-second touch hold. Starts BLE advertising only; stops by
-  // itself once Wi-Fi connects or BLE_SETUP_TIMEOUT_MS passes.
-  void startSetupMode() {
-    char name[8];
-    snprintf(name, sizeof(name), "emobot%c", randomSetupChar());
-    NimBLEDevice::setDeviceName(name);
-
+    // Advertising data only (31 bytes: just fits flags + the 128-bit service
+    // UUID). The full name goes in the scan response, which has its own
+    // 31-byte budget, so it is never truncated.
+    NimBLEAdvertisementData advData;
+    advData.addServiceUUID(BLE_SETUP_SERVICE);
+    NimBLEAdvertisementData scanResponse;
+    scanResponse.setName(name);
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-    adv->addServiceUUID(BLE_SETUP_SERVICE);
-    adv->start();
+    adv->setAdvertisementData(advData);
+    adv->setScanResponseData(scanResponse);
 
-    inSetupMode_ = true;
-    setupStarted_ = millis();
-    lastStatusSent_ = "";
-    lastWifiInfoSent_ = "";
-    Serial.printf("[BLE] Setup mode on, advertising as %s\n", name);
-  }
-
-  void stopSetupMode() {
-    if (!inSetupMode_) return;
-    NimBLEDevice::getAdvertising()->stop();
-    inSetupMode_ = false;
-    Serial.println("[BLE] Setup mode off");
+    startAdvertising();
   }
 
   // Call on every loop() pass.
   void update() {
-    if (!inSetupMode_) return;
+    // Finish any async Wi-Fi scan and push the result.
+    if (scanPending_) {
+      const int16_t n = WiFi.scanComplete();
+      if (n >= 0) {
+        lastScanJson_ = buildScanJson(n);
+        WiFi.scanDelete();
+        scanPending_ = false;
+        scanChar_->setValue(std::string(lastScanJson_.c_str()));
+        scanChar_->notify();
+      } else if (n == WIFI_SCAN_FAILED) {
+        scanPending_ = false;
+        WiFi.scanDelete();
+      }
+    }
 
-    // Send the final "Connected" status and Wi-Fi info before stopping
-    // setup mode, not after: otherwise the phone never sees them.
+    // Only persist Wi-Fi credentials once they are proven to work: a typo
+    // must never overwrite Wi-Fi that was already working.
+    if (pendingSave_ && wifi_->isConnected()) {
+      pendingSave_ = false;
+      settings_->setWifi(pendingSsid_, pendingPassword_);
+      Serial.println("[WIFI] Credentials saved (connection confirmed)");
+    }
+
+    if (!centralConnected_) return;
+
     String status = currentStatus();
     if (status != lastStatusSent_) {
       lastStatusSent_ = status;
@@ -102,18 +122,22 @@ class BleManager {
       wifiInfoChar_->setValue(std::string(info.c_str()));
       wifiInfoChar_->notify();
     }
-
-    if (wifi_->isConnected() || millis() - setupStarted_ >= BLE_SETUP_TIMEOUT_MS) {
-      stopSetupMode();
-    }
   }
 
-  bool isInSetupMode() const { return inSetupMode_; }
+  bool isCentralConnected() const { return centralConnected_; }
   uint32_t lastPasskey() const { return lastPasskey_; }
   String statusForDisplay() { return currentStatus(); }
 
  private:
-  enum class Field { Scan, Ssid, Password, RobotId, Update, WifiInfo };
+  enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword };
+
+  void startAdvertising() {
+    if (!NimBLEDevice::getAdvertising()->start()) {
+      Serial.println("[BLE] Advertising failed to start");
+    } else {
+      Serial.println("[BLE] Advertising");
+    }
+  }
 
   String currentStatus() {
     if (ota_->isBusy() || ota_->status().startsWith("updating")) return ota_->status();
@@ -121,12 +145,11 @@ class BleManager {
       case WifiState::Connecting: return "Connecting to Wi-Fi...";
       case WifiState::Connected:  return "Connected";
       case WifiState::Failed:     return "Wi-Fi failed, retry";
-      default:                    return "Pairing...";
+      default:                    return "Idle";
     }
   }
 
-  // {"ssid":"saved SSID","connected":true/false,"ip":"...","robotId":"A"} -
-  // everything the webpage's device-details panel needs in one read.
+  // {"ssid":"saved SSID","connected":true/false,"ip":"...","robotId":"123456"}
   String wifiInfoJson() {
     String ip = wifi_->isConnected() ? WiFi.localIP().toString() : "";
     String json = "{";
@@ -138,13 +161,30 @@ class BleManager {
     return json;
   }
 
-  static char randomSetupChar() {
-    static const char pool[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";  // skips look-alikes
-    return pool[random(0, sizeof(pool) - 1)];
+  // Dedupes by SSID, drops empty names, caps at 10 entries so the JSON
+  // always stays well under the 512-byte ceiling.
+  String buildScanJson(int16_t n) {
+    String json = "[";
+    String seen[10];
+    uint8_t count = 0;
+    bool first = true;
+    for (int16_t i = 0; i < n && count < 10; i++) {
+      String ssid = WiFi.SSID(i);
+      if (!ssid.length()) continue;
+      bool dup = false;
+      for (uint8_t k = 0; k < count; k++) if (seen[k] == ssid) { dup = true; break; }
+      if (dup) continue;
+      seen[count++] = ssid;
+      if (!first) json += ",";
+      first = false;
+      json += "\"" + jsonEscape(ssid) + "\"";
+    }
+    json += "]";
+    return json;
   }
 
   // Dispatches every characteristic's read/write to the owning BleManager,
-  // tagged by which field it is. Keeps one callback class instead of five.
+  // tagged by which field it is. Keeps one callback class instead of six.
   struct CharCallbacks : public NimBLECharacteristicCallbacks {
     BleManager* owner = nullptr;
     Field field;
@@ -154,6 +194,17 @@ class BleManager {
 
   struct ServerCallbacks : public NimBLEServerCallbacks {
     BleManager* owner = nullptr;
+    void onConnect(NimBLEServer*, NimBLEConnInfo&) override {
+      owner->centralConnected_ = true;
+      owner->lastStatusSent_ = "";
+      owner->lastWifiInfoSent_ = "";
+      Serial.println("[BLE] Phone connected");
+    }
+    void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override {
+      owner->centralConnected_ = false;
+      Serial.println("[BLE] Phone disconnected");
+      owner->startAdvertising();  // NimBLE does not resume this by itself
+    }
     uint32_t onPassKeyDisplay() override {
       uint32_t passkey = 100000 + (esp_random() % 900000);
       owner->lastPasskey_ = passkey;
@@ -165,22 +216,23 @@ class BleManager {
     }
   };
 
+  // Callbacks only ever queue work or hand back an already-cached value:
+  // they run on the BLE host task, and anything slow there (a Wi-Fi scan,
+  // a flash write) would stall every other BLE operation along with it.
   void handleRead(Field field, NimBLECharacteristic* c) {
     switch (field) {
-      case Field::Scan: {
-        const int n = WiFi.scanNetworks(/*async=*/false, /*show_hidden=*/false);
-        String json = "[";
-        for (int i = 0; i < n; i++) {
-          if (i) json += ",";
-          json += "\"" + jsonEscape(WiFi.SSID(i)) + "\"";
+      case Field::Scan:
+        if (!scanPending_) {
+          scanPending_ = true;
+          WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/false);
         }
-        json += "]";
-        WiFi.scanDelete();
-        c->setValue(std::string(json.c_str()));
+        c->setValue(std::string(lastScanJson_.c_str()));
         break;
-      }
       case Field::WifiInfo:
         c->setValue(std::string(wifiInfoJson().c_str()));
+        break;
+      case Field::BotPassword:
+        c->setValue(std::string(settings_->password().c_str()));
         break;
       default: break;
     }
@@ -190,19 +242,17 @@ class BleManager {
     std::string raw = c->getValue();
     String value = String(raw.c_str());
     switch (field) {
-      case Field::RobotId:
-        if (value.length()) settings_->setRobotId(value[0]);
-        break;
       case Field::Password:
         pendingPassword_ = value;
         break;
-      case Field::Ssid: {
+      case Field::Ssid:
         // Written last by the webpage: this is what actually starts the
-        // connection attempt, using whatever robot ID/password came first.
-        settings_->setWifi(value, pendingPassword_);
-        wifi_->connect(value, pendingPassword_);
+        // connection attempt. Saved to NVS only once it is confirmed
+        // working, in update().
+        pendingSsid_ = value;
+        pendingSave_ = true;
+        wifi_->connect(pendingSsid_, pendingPassword_);
         break;
-      }
       case Field::Update:
         ota_->apply(value);
         break;
@@ -232,12 +282,16 @@ class BleManager {
   NimBLECharacteristic* fwChar_ = nullptr;
   NimBLECharacteristic* updateChar_ = nullptr;
   NimBLECharacteristic* wifiInfoChar_ = nullptr;
-  CharCallbacks scanCb_, ssidCb_, passCb_, robotIdCb_, updateCb_, wifiInfoCb_;
+  NimBLECharacteristic* botPasswordChar_ = nullptr;
+  CharCallbacks scanCb_, ssidCb_, passCb_, updateCb_, wifiInfoCb_, botPasswordCb_;
   ServerCallbacks serverCallbacks_;
+  String pendingSsid_;
   String pendingPassword_;
+  bool pendingSave_ = false;
   String lastStatusSent_;
   String lastWifiInfoSent_;
-  bool inSetupMode_ = false;
-  uint32_t setupStarted_ = 0;
+  String lastScanJson_ = "[]";
+  bool scanPending_ = false;
+  bool centralConnected_ = false;
   uint32_t lastPasskey_ = 0;
 };

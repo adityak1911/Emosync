@@ -137,20 +137,16 @@
 
     <div class="card hidden" id="deviceSection">
       <div class="step-label"><span class="step-num">•</span> Device</div>
-      <div class="fw-row"><span>Robot ID</span><strong id="infoRobotId">--</strong></div>
+      <div class="fw-row"><span>Bot ID</span><strong id="infoRobotId">--</strong></div>
+      <div class="fw-row"><span>Bot password</span><strong id="infoBotPassword">--</strong></div>
       <div class="fw-row"><span>Saved Wi‑Fi</span><strong id="infoSsid">--</strong></div>
       <div class="fw-row"><span>Wi‑Fi status</span><strong id="infoConnected">--</strong></div>
       <div class="fw-row"><span>IP address</span><strong id="infoIp">--</strong></div>
+      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Share this ID and password with whoever is linking their emoBot to yours.</p>
     </div>
 
     <div class="card hidden" id="wifiSection">
       <div class="step-label"><span class="step-num">2</span> Wi‑Fi</div>
-      <label>Robot</label>
-      <select id="robotId">
-        <option value="A">Robot A</option>
-        <option value="B">Robot B</option>
-      </select>
-
       <label>Nearby networks</label>
       <button id="scanBtn" class="secondary">Scan for networks</button>
       <div class="net-list" id="networkList"></div>
@@ -180,6 +176,7 @@
     const CHAR_FW_VERSION    = '7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read
     const CHAR_UPDATE        = '7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {version,url,sha256}
     const CHAR_WIFI_INFO     = '7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/notify, JSON {ssid,connected,ip,robotId}
+    const CHAR_BOT_PASSWORD  = '7e1a000a-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read, this bot's own password
 
     const statusDot  = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
@@ -207,7 +204,7 @@
     function renderWifiInfo(json) {
       let info;
       try { info = JSON.parse(json); } catch { return; }
-      document.getElementById('infoRobotId').textContent = info.robotId || '--';
+      document.getElementById('infoRobotId').textContent = info.robotId ? ('emoBot' + info.robotId) : '--';
       document.getElementById('infoSsid').textContent = info.ssid || '(none saved)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
@@ -232,11 +229,13 @@
         chars.scan    = await service.getCharacteristic(CHAR_SCAN_LIST);
         chars.ssid    = await service.getCharacteristic(CHAR_SSID);
         chars.pass    = await service.getCharacteristic(CHAR_PASSWORD);
-        chars.robotId = await service.getCharacteristic(CHAR_ROBOT_ID);
         chars.status  = await service.getCharacteristic(CHAR_STATUS);
         chars.fw      = await service.getCharacteristic(CHAR_FW_VERSION);
         chars.update  = await service.getCharacteristic(CHAR_UPDATE);
         chars.wifiInfo = await service.getCharacteristic(CHAR_WIFI_INFO);
+        chars.botPassword = await service.getCharacteristic(CHAR_BOT_PASSWORD);
+
+        setStatus('Enter the passkey shown on the robot\u2019s screen if your phone asks for one…');
 
         await chars.status.startNotifications();
         chars.status.addEventListener('characteristicvaluechanged', (e) => {
@@ -251,6 +250,9 @@
 
         const fwValue = await chars.fw.readValue();
         document.getElementById('fwVersion').textContent = dec.decode(fwValue);
+
+        const botPw = await chars.botPassword.readValue();
+        document.getElementById('infoBotPassword').textContent = dec.decode(botPw);
 
         reveal('deviceSection');
         reveal('wifiSection');
@@ -285,10 +287,8 @@
     document.getElementById('saveWifiBtn').addEventListener('click', async () => {
       const ssid = document.getElementById('ssid').value.trim();
       const password = document.getElementById('password').value;
-      const robotId = document.getElementById('robotId').value;
       if (!ssid) { setStatus('Enter a network name first.'); return; }
       try {
-        await chars.robotId.writeValueWithResponse(enc.encode(robotId));
         await chars.pass.writeValueWithResponse(enc.encode(password));
         await chars.ssid.writeValueWithResponse(enc.encode(ssid)); // write SSID last: it starts the connection attempt
         setStatus('Sent. Watching for the robot to connect…');

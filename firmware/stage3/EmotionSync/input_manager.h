@@ -7,7 +7,7 @@ enum class TouchEvent : uint8_t {
   Pressed,     // finger landed (sent once)
   ShortTouch,  // finger lifted before TOUCH_LONG_MS
   LongTouch,   // finger still down at TOUCH_LONG_MS (sent once per touch)
-  SetupHold    // finger still down at TOUCH_SETUP_MS: enter BLE Wi-Fi setup
+  MenuHold     // finger still down at TOUCH_MENU_MS: open/close Settings
 };
 
 class InputManager {
@@ -41,7 +41,7 @@ class InputManager {
       if (touched_) {
         pressedAt_ = now;
         longSent_ = false;
-        setupSent_ = false;
+        menuSent_ = false;
         return TouchEvent::Pressed;
       }
       return longSent_ ? TouchEvent::None : TouchEvent::ShortTouch;
@@ -51,9 +51,9 @@ class InputManager {
       longSent_ = true;
       return TouchEvent::LongTouch;
     }
-    if (touched_ && !setupSent_ && now - pressedAt_ >= TOUCH_SETUP_MS) {
-      setupSent_ = true;
-      return TouchEvent::SetupHold;
+    if (touched_ && !menuSent_ && now - pressedAt_ >= TOUCH_MENU_MS) {
+      menuSent_ = true;
+      return TouchEvent::MenuHold;
     }
     return TouchEvent::None;
   }
@@ -73,5 +73,5 @@ class InputManager {
   bool lastRaw_ = false;
   bool touched_ = false;
   bool longSent_ = false;
-  bool setupSent_ = false;
+  bool menuSent_ = false;
 };

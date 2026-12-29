@@ -45,13 +45,13 @@ You need the ESP32 board package and three Adafruit libraries, all free.
 1. Install Arduino IDE 2 from [arduino.cc](https://www.arduino.cc/en/software).
 2. Open **File > Preferences** and paste this into **Additional boards manager URLs**: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 3. Open **Tools > Board > Boards Manager**, search for `esp32`, and install **esp32 by Espressif Systems**. Use version 3.x or 4.x; the code stops with a clear message on 2.x.
-4. Open **Sketch > Include Library > Manage Libraries** and install **Adafruit SSD1306**. Choose **Install all** when it offers the other libraries.
+4. Open **Sketch > Include Library > Manage Libraries** and install **Adafruit SH110X**. Choose **Install all** when it offers the other libraries.
 
-| Library | What it does | Version compiled |
-| --- | --- | --- |
-| Adafruit SSD1306 | Sends the picture to the OLED | 2.5.18 |
-| Adafruit GFX Library | Draws text and shapes | 1.2.3 |
-| Adafruit BusIO | I2C support used by the other two | 1.17.4 |
+| Library | What it does |
+| --- | --- |
+| Adafruit SH110X | Sends the picture to the OLED (our board is an SH1106, not SSD1306) |
+| Adafruit GFX Library | Draws text and shapes |
+| Adafruit BusIO | I2C support used by the other two |
 
 ## Upload
 
@@ -87,7 +87,6 @@ Unplug USB before you change any wire.
 | --- | --- | --- |
 | No port in the IDE | Charge-only cable or missing USB driver | Try another cable. Then read the USB chip’s marking (often CP2102 or CH340) and install its driver |
 | `No device found` | OLED wiring | Check VCC and GND first, then swap SDA and SCL if they are crossed |
-| Address found, but the picture is shifted or has random dots at an edge | The display may be an SH1106, common on 1.3 inch boards | Tell me. It [needs a different library](https://www.universal-solder.ca/troubleshooting-oled-random-pixel/) |
 | Touch stays at “no”, status says `WAITING` | The output is HIGH when nobody touches it | Take your finger off and press EN. If it stays, set `TOUCH_ACTIVE_HIGH = false` in `config.h` |
 | One tap turns touch on and the next turns it off | The module is set to toggle mode | Open its TOG solder jumper (often marked B) |
 | Touches appear by themselves | Loose GND or a long OUT wire | Shorten the wires and keep them away from the pad |

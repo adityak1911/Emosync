@@ -17,7 +17,7 @@ constexpr uint8_t PIN_LED      = 26;
 // ---------- OLED ----------
 constexpr int16_t  OLED_WIDTH        = 128;
 constexpr int16_t  OLED_HEIGHT       = 64;
-constexpr uint32_t OLED_I2C_HZ       = 400000;  // SSD1306 maximum I2C speed
+constexpr uint32_t OLED_I2C_HZ       = 400000;  // SH1106 maximum I2C speed
 constexpr uint32_t OLED_FRAME_MS     = 40;      // 25 pictures per second
 constexpr uint32_t OLED_RETRY_MS     = 2000;    // how often to look for a missing OLED
 

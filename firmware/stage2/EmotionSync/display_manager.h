@@ -1,7 +1,7 @@
 // display_manager.h - OLED start-up, fault recovery and frame timing.
 #pragma once
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_SH110X.h>
 #include <Wire.h>
 #include "config.h"
 
@@ -68,8 +68,7 @@ class DisplayManager {
     else if (responds(0x3D)) address_ = 0x3D;
     else return;
 
-    // Last argument false: Wire is already started on our own pins.
-    if (!oled_.begin(SSD1306_SWITCHCAPVCC, address_, false, false)) {
+    if (!oled_.begin(address_, true)) {
       Serial.println("[OLED] Not enough memory for the frame buffer");
       return;
     }
@@ -79,7 +78,7 @@ class DisplayManager {
     Serial.printf("[OLED] Ready at 0x%02X\n", address_);
   }
 
-  Adafruit_SSD1306 oled_;
+  Adafruit_SH1106G oled_;
   uint8_t address_ = 0;
   bool online_ = false;
   uint32_t lastAttempt_ = 0;

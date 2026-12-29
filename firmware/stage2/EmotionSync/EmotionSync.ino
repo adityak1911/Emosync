@@ -1,7 +1,7 @@
 // EmotionSync - Stage 2: animated face with touch reactions.
 //
 // Board:     "DOIT ESP32 DEVKIT V1" (esp32 by Espressif Systems, 3.x or 4.x)
-// Libraries: Adafruit SSD1306, Adafruit GFX Library, Adafruit BusIO
+// Libraries: Adafruit SH110X, Adafruit GFX Library, Adafruit BusIO
 //
 // Nothing in loop() waits: every module checks the clock and returns.
 //

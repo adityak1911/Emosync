@@ -73,9 +73,9 @@ if ($major -lt 3) {
 
 # 4. Display library with the libraries it needs.
 $libs = (& $cli lib list 2>$null) -join "`n"
-if ($libs -notmatch 'Adafruit SSD1306' -or $libs -notmatch 'Adafruit GFX' -or $libs -notmatch 'Adafruit BusIO') {
+if ($libs -notmatch 'Adafruit SH110X' -or $libs -notmatch 'Adafruit GFX' -or $libs -notmatch 'Adafruit BusIO') {
   Run-Cli @('lib', 'update-index')
-  Run-Cli @('lib', 'install', 'Adafruit SSD1306')
+  Run-Cli @('lib', 'install', 'Adafruit SH110X')
   if ($code -ne 0) { Stop-Here 'The display library did not install.' }
 } else { Say 'Display libraries: already installed' }
 

@@ -89,7 +89,7 @@ class FaceAnimation {
 
  private:
   static constexpr uint8_t MAX_STEPS = 4;
-  static constexpr uint16_t PIXEL_ON = 1;  // same value as SSD1306_WHITE
+  static constexpr uint16_t PIXEL_ON = 1;  // same value as SH110X_WHITE
   static constexpr float LEFT_EYE_X = 40, RIGHT_EYE_X = 88, EYE_Y = 27, MOUTH_Y = 53;
 
   // ---------- Expressions ----------

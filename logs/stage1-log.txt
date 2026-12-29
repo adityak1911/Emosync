@@ -1,4 +1,137 @@
-﻿Stage 1 on COM3, 2026-12-29T18:20:41
+﻿Stage 1 on auto, 2026-12-29T18:53:08
 Using C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe
+USB device: USB-Enhanced-SERIAL CH9102 (COM4) [error code 0]
 Serial ports: COM4
-[RESULT] STOPPED: COM3 was not found. Check the USB cable, or run: flash-robot.cmd 1 COMx
+ESP32 found on COM4
+Board package: esp32:esp32              3.3.11    3.3.12 esp32
+Display libraries: already installed
+> arduino-cli compile --fqbn esp32:esp32:esp32doit-devkit-v1 C:\Users\adity\OneDrive\Desktop\Interesting Stuff\Emosync\firmware\stage1\EmotionSync
+Sketch uses 319855 bytes (24%) of program storage space. Maximum is 1310720 bytes.
+Global variables use 23928 bytes (7%) of dynamic memory, leaving 303752 bytes for local variables. Maximum is 327680 bytes.
+Uploading. If you see "Connecting....", hold the BOOT button on the ESP32.
+> arduino-cli upload -p COM4 --fqbn esp32:esp32:esp32doit-devkit-v1 C:\Users\adity\OneDrive\Desktop\Interesting Stuff\Emosync\firmware\stage1\EmotionSync
+esptool v5.3.1
+Serial port COM4:
+Connecting....
+Connected to ESP32 on COM4:
+Chip type:          ESP32-D0WD-V3 (revision v3.1)
+Features:           Wi-Fi, BT, Dual Core + LP Core, 240MHz, Vref calibration in eFuse, Coding Scheme None
+Crystal frequency:  40MHz
+MAC:                80:f3:da:63:87:a0
+
+Uploading stub flasher...
+Running stub flasher...
+Stub flasher running.
+Changing baud rate to 921600...
+Changed.
+
+Configuring flash size...
+
+Writing 'C:\Users\adity\AppData\Local\arduino\sketches\8C375B0BA1ADD33FBF652FC79FEB2AAB/EmotionSync.ino.bootloader.bin' at 0x00001000...
+No changed sectors found, verifying if data is in flash...
+'C:\Users\adity\AppData\Local\arduino\sketches\8C375B0BA1ADD33FBF652FC79FEB2AAB/EmotionSync.ino.bootloader.bin' at 0x00001000 verified.
+
+Writing 'C:\Users\adity\AppData\Local\arduino\sketches\8C375B0BA1ADD33FBF652FC79FEB2AAB/EmotionSync.ino.partitions.bin' at 0x00008000...
+No changed sectors found, verifying if data is in flash...
+'C:\Users\adity\AppData\Local\arduino\sketches\8C375B0BA1ADD33FBF652FC79FEB2AAB/EmotionSync.ino.partitions.bin' at 0x00008000 verified.
+
+Writing 'C:\Users\adity\AppData\Local\Arduino15\packages\esp32\hardware\esp32\3.3.11/tools/partitions/boot_app0.bin' at 0x0000e000...
+Flash will be erased from 0x0000e000 to 0x0000ffff...
+Compressed 8192 bytes to 47...
+
+Writing at 0x0000e000 [                              ]   0.0% 0/47 bytes... 
+Writing at 0x00010000 [==============================] 100.0% 47/47 bytes... 
+Wrote 8192 bytes (47 compressed) at 0x0000e000 in 0.1 seconds (959.2 kbit/s).
+Verifying written data...
+Hash of data verified.
+
+Writing 'C:\Users\adity\AppData\Local\arduino\sketches\8C375B0BA1ADD33FBF652FC79FEB2AAB/EmotionSync.ino.bin' at 0x00010000...
+Changed data sectors found, fast reflashing...
+Reflashing 1 changed sector at 0x00010000...
+Flash will be erased from 0x00010000 to 0x00010fff...
+Compressed 4096 bytes to 1839...
+
+Writing at 0x00010000 [                              ]   0.0% 0/1839 bytes... 
+Writing at 0x00011000 [==============================] 100.0% 1839/1839 bytes... 
+Wrote 4096 bytes (1839 compressed) at 0x00010000 in 0.0 seconds (1248.9 kbit/s).
+Reflashing 70 changed sectors at 0x00019000...
+Flash will be erased from 0x00019000 to 0x0005efff...
+Compressed 286720 bytes to 176428...
+
+Writing at 0x00019000 [                              ]   0.0% 0/176428 bytes... 
+Writing at 0x00024ff9 [=>                            ]   9.3% 16384/176428 bytes... 
+Writing at 0x0002a840 [====>                         ]  18.6% 32768/176428 bytes... 
+Writing at 0x000301b4 [=======>                      ]  27.9% 49152/176428 bytes... 
+Writing at 0x00035aa1 [==========>                   ]  37.1% 65536/176428 bytes... 
+Writing at 0x0003b3b0 [============>                 ]  46.4% 81920/176428 bytes... 
+Writing at 0x00040793 [===============>              ]  55.7% 98304/176428 bytes... 
+Writing at 0x00045ef0 [==================>           ]  65.0% 114688/176428 bytes... 
+Writing at 0x0004b540 [=====================>        ]  74.3% 131072/176428 bytes... 
+Writing at 0x00053e0b [========================>     ]  83.6% 147456/176428 bytes... 
+Writing at 0x000599b3 [==========================>   ]  92.9% 163840/176428 bytes... 
+Writing at 0x0005f000 [==============================] 100.0% 176428/176428 bytes... 
+Wrote 286720 bytes (176428 compressed) at 0x00019000 in 3.0 seconds (777.0 kbit/s).
+Verifying written data...
+Hash of data verified.
+
+Hard resetting via RTS pin...
+New upload port: COM4 (serial)
+--- Serial output, 60 seconds ---
+ets Jul 29 2019 12:21:46
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:1
+load:0x3fff0030,len:4640
+load:0x40078000,len:15592
+load:0x40080400,len:3164
+entry 0x4008059c
+[BOOT] EmotionSync stage 1, robot A, ESP32 core 3.3.11
+[I2C] Device found at 0x3C
+[OLED] Ready at 0x3C
+[STATUS] up 5 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[STATUS] up 10 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[STATUS] up 15 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[STATUS] up 20 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Pressed
+[TOUCH] Long touch, total 1
+[STATUS] up 25 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Pressed
+[TOUCH] Short touch, total 1
+[TOUCH] Pressed
+[TOUCH] Short touch, total 2
+[TOUCH] Pressed
+[TOUCH] Short touch, total 3
+[TOUCH] Pressed
+[TOUCH] Short touch, total 4
+[TOUCH] Pressed
+[TOUCH] Short touch, total 5
+[STATUS] up 30 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Pressed
+[TOUCH] Long touch, total 2
+[STATUS] up 35 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Pressed
+[TOUCH] Short touch, total 6
+[TOUCH] Pressed
+[TOUCH] Short touch, total 7
+[STATUS] up 40 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Pressed
+[TOUCH] Long touch, total 3
+[TOUCH] Pressed
+[TOUCH] Short touch, total 8
+[TOUCH] Pressed
+[TOUCH] Short touch, total 9
+[TOUCH] Pressed
+[STATUS] up 45 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[TOUCH] Short touch, total 10
+[TOUCH] Pressed
+[TOUCH] Short touch, total 11
+[STATUS] up 50 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[STATUS] up 55 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+[STATUS] up 60 s | OLED ok | touch ready | free heap 324420 | longest loop 30 ms
+--- Summary ---
+[PASS] ESP32 started
+[PASS] OLED answered
+[PASS] Short touch seen
+[PASS] Long touch seen
+[RESULT] FINISHED

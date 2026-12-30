@@ -1,22 +1,22 @@
 # EmotionSync: handoff for Claude Code
 
-A pair of cute, rechargeable ESP32 robots that show animated emotions, react to touch and sync over the internet. Read `PROJECT_HANDOFF.md` first for everything done so far. The full plan is in `docs/master-plan.md`. Message formats for stage 3 onwards are in `docs/feature-plan-and-message-protocol.md`.
+A pair of cute, rechargeable ESP32 robots that show animated emotions, react to touch and sync over the internet. **Read `PROJECT_HANDOFF.md` first, especially its sections 2 and 11** - it has the full state and the one open bug blocking Phase 2. The full plan is in `docs/master-plan.md`. Message formats for stage 3 onwards are in `docs/feature-plan-and-message-protocol.md`, though Phase 3 (below) superseded its connection/security design - see `PROJECT_HANDOFF.md` section 8.
 
-## State on 2026-12-29
+## State on 2026-12-30
 
-- Stage 1 (hardware test) and stage 2 (animated face) **both passed on the real ESP32** (COM4, CH9102 USB chip). The OLED turned out to be an SH1106 clone sold as "SSD1306"; both stages were switched to the Adafruit SH110X driver, which fixed an unclear picture.
-- Stage 2's full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet; only the idle face, blinking and touch reactions were confirmed during the 60-second automated listen.
-- Now adding to stage 3: BLE Wi-Fi provisioning from an Android phone (Web Bluetooth, no app store) and over-the-air firmware updates. Designed in the docs, not coded yet.
+- Stages 1-3 (hardware test, animated face, Wi-Fi/BLE/OTA) **all passed on the real ESP32** (COM4, CH9102 USB chip). OTA confirmed end to end (download, verify, flash, reboot, downgrade guard).
+- Phase 2 (a 10-second-hold Settings menu on the OLED) and Phase 3 (bot-to-bot MQTT linking) are both written and compile clean, flashed to the one real robot - **but unconfirmed**: the menu's 10-second hold doesn't reliably open it (open bug, see `PROJECT_HANDOFF.md` section 11), and Phase 3 has no broker configured yet and only one physical robot to test pairing with.
+- **The robot's USB connection dropped at the end of the last session** and reconnection wasn't confirmed - check that first.
 - Stages 4 to 6 (webpage for drawings/messages, sync and power, shared pet) are designed but not coded.
 - The 3D-printed body in `enclosure` is designed but not printed. It comes last.
 
 ## Next step
 
-1. Check flash size headroom (BLE + Wi-Fi + TLS can overflow the default partition scheme) before building stage 3.
-2. Build stage 3: NVS-stored Wi-Fi credentials and robot ID (never compiled into the `.bin`, since OTA makes it public), BLE setup mode with an encrypted pairing passkey, then OTA.
-3. Confirm the private-vs-public repo decision before publishing any webpage or OTA binary.
+1. Get the robot's USB connection back (see above), then debug the Settings-menu 10-second-hold bug using the `[TOUCH-DBG]` Serial logging already added to `input_manager.h` (`PROJECT_HANDOFF.md` section 11 has the full story).
+2. Once the user's CloudAMQP/LavinMQ broker is up, wire its hostname into `mqtt_manager.h`'s TLS root CA (currently borrows `ota_manager.h`'s, unverified for this broker) and test Phase 3 pairing - needs a second robot or a PC script standing in for one.
+3. Stage 4 (webpage drawings/messages) is next after Phase 2/3 are confirmed.
 
-This folder is already a Git repository, and its first commit is pushed to https://github.com/adityak1911/Emosync. `create-github-repo.cmd` did that and does not need to run again. Not checked yet: whether its last step, inviting jenybhatt as a collaborator, worked. The master plan still lists the repo as not created, which is out of date.
+This folder is already a Git repository, pushed to https://github.com/adityak1911/Emosync (public). `create-github-repo.cmd` already ran and does not need to run again.
 
 ## What the user decided
 
@@ -40,6 +40,6 @@ Follow the labels printed on the OLED, because some boards swap VCC and GND. Lea
 
 - Board: **ESP32 Dev Module** (`esp32:esp32:esp32`) with Partition Scheme **Minimal SPIFFS (min_spiffs)** — 1.9MB per OTA app slot, needed once BLE+WiFi+TLS are in. ESP32 core 3.x or newer. Libraries: Adafruit SH110X, GFX and BusIO (the OLED is an SH1106, not SSD1306).
 - The sketch folder must be named `EmotionSync`.
-- Nothing in `loop()` may block. Run network work in its own task.
+- Nothing in `loop()` may block. Run network work in its own FreeRTOS task (see `ota_manager.h`/`mqtt_manager.h` for the pattern).
 - Never wait for the other robot, and never send on a reaction as a new emotion.
-- Keep TLS certificate checks on. Keep Wi-Fi passwords and the pairing key out of Git.
+- Keep TLS certificate checks on. Keep Wi-Fi passwords, the bot password and MQTT broker credentials out of Git - all are only ever in NVS, set over BLE, never compiled in.

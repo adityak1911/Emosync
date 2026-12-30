@@ -14,13 +14,15 @@
 #include "settings_store.h"
 #include "wifi_manager.h"
 #include "ota_manager.h"
+#include "mqtt_manager.h"
 
 class BleManager {
  public:
-  void begin(SettingsStore& settings, WifiManager& wifi, OtaManager& ota) {
+  void begin(SettingsStore& settings, WifiManager& wifi, OtaManager& ota, MqttManager& mqtt) {
     settings_ = &settings;
     wifi_ = &wifi;
     ota_ = &ota;
+    mqtt_ = &mqtt;
 
     char name[16];
     snprintf(name, sizeof(name), "emoBot%lu", (unsigned long)settings_->robotId());
@@ -48,6 +50,9 @@ class BleManager {
     updateChar_  = svc->createCharacteristic(BLE_CHAR_UPDATE, woProt);
     wifiInfoChar_ = svc->createCharacteristic(BLE_CHAR_WIFI_INFO, roProt | notifyProt);
     botPasswordChar_ = svc->createCharacteristic(BLE_CHAR_BOT_PASSWORD, roProt);
+    brokerChar_  = svc->createCharacteristic(BLE_CHAR_BROKER, woProt);
+    pairChar_    = svc->createCharacteristic(BLE_CHAR_PAIR, woProt);
+    pairInfoChar_ = svc->createCharacteristic(BLE_CHAR_PAIR_INFO, roProt | notifyProt);
 
     scanCb_.owner = this; scanCb_.field = Field::Scan;
     ssidCb_.owner = this; ssidCb_.field = Field::Ssid;
@@ -55,12 +60,18 @@ class BleManager {
     updateCb_.owner = this; updateCb_.field = Field::Update;
     wifiInfoCb_.owner = this; wifiInfoCb_.field = Field::WifiInfo;
     botPasswordCb_.owner = this; botPasswordCb_.field = Field::BotPassword;
+    brokerCb_.owner = this; brokerCb_.field = Field::Broker;
+    pairCb_.owner = this; pairCb_.field = Field::Pair;
+    pairInfoCb_.owner = this; pairInfoCb_.field = Field::PairInfo;
     scanChar_->setCallbacks(&scanCb_);
     ssidChar_->setCallbacks(&ssidCb_);
     passChar_->setCallbacks(&passCb_);
     updateChar_->setCallbacks(&updateCb_);
     wifiInfoChar_->setCallbacks(&wifiInfoCb_);
     botPasswordChar_->setCallbacks(&botPasswordCb_);
+    brokerChar_->setCallbacks(&brokerCb_);
+    pairChar_->setCallbacks(&pairCb_);
+    pairInfoChar_->setCallbacks(&pairInfoCb_);
 
     fwChar_->setValue(std::string(FIRMWARE_VERSION));
     robotIdChar_->setValue(std::string(String(settings_->robotId()).c_str()));
@@ -122,6 +133,13 @@ class BleManager {
       wifiInfoChar_->setValue(std::string(info.c_str()));
       wifiInfoChar_->notify();
     }
+
+    String pairInfo = pairInfoJson();
+    if (pairInfo != lastPairInfoSent_) {
+      lastPairInfoSent_ = pairInfo;
+      pairInfoChar_->setValue(std::string(pairInfo.c_str()));
+      pairInfoChar_->notify();
+    }
   }
 
   bool isCentralConnected() const { return centralConnected_; }
@@ -129,7 +147,7 @@ class BleManager {
   String statusForDisplay() { return currentStatus(); }
 
  private:
-  enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword };
+  enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword, Broker, Pair, PairInfo };
 
   void startAdvertising() {
     if (!NimBLEDevice::getAdvertising()->start()) {
@@ -169,6 +187,15 @@ class BleManager {
       json += "\"password\":\"" + jsonEscape(settings_->wifiPasswordAt(i)) + "\"}";
     }
     json += "]}";
+    return json;
+  }
+
+  // {"paired":true/false,"peerId":"123456","peerOnline":true/false}
+  String pairInfoJson() {
+    const bool paired = settings_->hasPairedBot();
+    String json = "{\"paired\":" + String(paired ? "true" : "false") + ",";
+    json += "\"peerId\":\"" + String(paired ? settings_->pairedBotId() : 0) + "\",";
+    json += "\"peerOnline\":" + String(mqtt_->isPeerOnline() ? "true" : "false") + "}";
     return json;
   }
 
@@ -250,6 +277,9 @@ class BleManager {
         Serial.println("[BLE] Bot password read");
         c->setValue(std::string(settings_->password().c_str()));
         break;
+      case Field::PairInfo:
+        c->setValue(std::string(pairInfoJson().c_str()));
+        break;
       default: break;
     }
   }
@@ -271,6 +301,27 @@ class BleManager {
         pendingSave_ = true;
         wifi_->connect(pendingSsid_, pendingPassword_);
         break;
+      case Field::Broker: {
+        const String host = extractJsonString(value, "host");
+        const uint32_t port = extractJsonUint(value, "port");
+        const String user = extractJsonString(value, "user");
+        const String pass = extractJsonString(value, "pass");
+        if (host.length()) {
+          settings_->setBroker(host, port ? uint16_t(port) : MQTT_DEFAULT_PORT, user, pass);
+          Serial.printf("[BLE] Broker set: %s\n", host.c_str());
+        }
+        break;
+      }
+      case Field::Pair: {
+        const uint32_t peerId = extractJsonUint(value, "id");
+        const String peerPassword = extractJsonString(value, "password");
+        if (peerId && peerPassword.length()) {
+          mqtt_->requestPair(peerId, peerPassword);
+          lastPairInfoSent_ = "";  // force update() to notify the new state right away
+          Serial.printf("[BLE] Pair requested with %lu\n", (unsigned long)peerId);
+        }
+        break;
+      }
       case Field::Update: {
         Serial.printf("[BLE] Update command written: %s\n", value.c_str());
         ota_->apply(value);
@@ -289,6 +340,27 @@ class BleManager {
     }
   }
 
+  static String extractJsonString(const String& json, const char* key) {
+    const String needle = String("\"") + key + "\"";
+    const int k = json.indexOf(needle);
+    if (k < 0) return "";
+    const int colon = json.indexOf(':', k);
+    const int q1 = json.indexOf('"', colon + 1);
+    const int q2 = json.indexOf('"', q1 + 1);
+    if (colon < 0 || q1 < 0 || q2 < 0) return "";
+    return json.substring(q1 + 1, q2);
+  }
+
+  static uint32_t extractJsonUint(const String& json, const char* key) {
+    const String needle = String("\"") + key + "\":";
+    const int k = json.indexOf(needle);
+    if (k < 0) return 0;
+    int i = k + needle.length();
+    uint32_t n = 0;
+    while (i < (int)json.length() && isDigit(json[i])) { n = n * 10 + (json[i] - '0'); i++; }
+    return n;
+  }
+
   static String jsonEscape(const String& s) {
     String out;
     for (size_t i = 0; i < s.length(); i++) {
@@ -302,6 +374,7 @@ class BleManager {
   SettingsStore* settings_ = nullptr;
   WifiManager* wifi_ = nullptr;
   OtaManager* ota_ = nullptr;
+  MqttManager* mqtt_ = nullptr;
   NimBLEServer* server_ = nullptr;
   NimBLECharacteristic* scanChar_ = nullptr;
   NimBLECharacteristic* ssidChar_ = nullptr;
@@ -312,13 +385,18 @@ class BleManager {
   NimBLECharacteristic* updateChar_ = nullptr;
   NimBLECharacteristic* wifiInfoChar_ = nullptr;
   NimBLECharacteristic* botPasswordChar_ = nullptr;
+  NimBLECharacteristic* brokerChar_ = nullptr;
+  NimBLECharacteristic* pairChar_ = nullptr;
+  NimBLECharacteristic* pairInfoChar_ = nullptr;
   CharCallbacks scanCb_, ssidCb_, passCb_, updateCb_, wifiInfoCb_, botPasswordCb_;
+  CharCallbacks brokerCb_, pairCb_, pairInfoCb_;
   ServerCallbacks serverCallbacks_;
   String pendingSsid_;
   String pendingPassword_;
   bool pendingSave_ = false;
   String lastStatusSent_;
   String lastWifiInfoSent_;
+  String lastPairInfoSent_;
   String lastScanJson_ = "[]";
   bool scanPending_ = false;
   bool centralConnected_ = false;

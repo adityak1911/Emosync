@@ -82,9 +82,46 @@ class SettingsStore {
     }
   }
 
-  // The other robot this one is linked to, if any (stage 5, not built yet).
+  void forgetAllWifi() {
+    const uint8_t count = wifiCount();
+    for (uint8_t i = 0; i < count; i++) {
+      prefs_.remove(ssidKey(i).c_str());
+      prefs_.remove(passKey(i).c_str());
+    }
+    prefs_.putUChar("wifiCount", 0);
+  }
+
+  // Settings menu "Reset robot": clears Wi-Fi, the bot password (a new one
+  // is generated on next read) and any paired bot. The robot ID is derived
+  // from the MAC, so it is unaffected and needs no clearing.
+  void resetAll() {
+    forgetAllWifi();
+    prefs_.remove("password");
+    clearPairedBot();
+  }
+
+  // The MQTT broker this robot talks to (Phase 3 bot-to-bot link). Host and
+  // port are not secret by themselves; the username and password are.
+  bool hasBroker() { return brokerHost().length() > 0; }
+  String brokerHost() { return prefs_.getString("mqHost", ""); }
+  uint16_t brokerPort() { return prefs_.getUShort("mqPort", MQTT_DEFAULT_PORT); }
+  String brokerUser() { return prefs_.getString("mqUser", ""); }
+  String brokerPass() { return prefs_.getString("mqPass", ""); }
+  void setBroker(const String& host, uint16_t port, const String& user, const String& pass) {
+    prefs_.putString("mqHost", host);
+    prefs_.putUShort("mqPort", port);
+    prefs_.putString("mqUser", user);
+    prefs_.putString("mqPass", pass);
+  }
+
+  // The other robot this one is linked to, if any. "sharedKey" is the
+  // PEER's own bot password (see settings_menu/ble_manager): knowing it is
+  // what lets this robot encrypt messages the peer alone can read, and the
+  // peer's own copy of that same password is what lets it decrypt them -
+  // no separate pairing secret needs to be agreed on both sides.
   bool hasPairedBot() { return prefs_.getULong("pairedId", 0) != 0; }
   uint32_t pairedBotId() { return prefs_.getULong("pairedId", 0); }
+  String pairedBotKey() { return prefs_.getString("pairedKey", ""); }
   void setPairedBot(uint32_t id, const String& sharedKey) {
     prefs_.putULong("pairedId", id);
     prefs_.putString("pairedKey", sharedKey);

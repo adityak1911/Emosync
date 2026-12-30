@@ -1,6 +1,8 @@
 # EmotionSync: everything done so far
 
-Written on 29 December 2026 for any person or AI agent who takes over. It needs no other background. All paths are relative to this Emosync folder.
+Written on 29 December 2026, last updated 30 December 2026, for any person or AI agent who takes over. It needs no other background. All paths are relative to this Emosync folder.
+
+**If you are an AI agent starting fresh: read section 2 (Status) and section 11 (Current blocker and open work) first.** They say exactly what is confirmed working, what is written but untested, and what to do next.
 
 ## 1. What we are building
 
@@ -15,7 +17,9 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 | Stage 1: OLED, touch and LED test | **Passed on real hardware** on 2026-12-29: boot, OLED picture, LED heartbeat, short and long touch all confirmed by eye after switching the OLED driver to SH110X |
 | Stage 2: animated face | **Passed on real hardware** on 2026-12-29: idle face, blinking, short and long touch reactions all confirmed by eye during the 60-second automated listen. The full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet |
 | Upload script | Finds the ESP32 on COM4. Confirmed working |
-| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | **Passed on real hardware** on 2026-12-30: BLE always-advertising, passkey pairing, multi-network Wi-Fi (save/reconnect), Wi-Fi info + bot password shown on the webpage, and a full OTA update (3.2.0 → 3.2.1) end to end — download, SHA-256 verify, flash, reboot, boot-confirmed-healthy, version-downgrade guard refusing a repeat of the same version, and the "Updating firmware" sleepy-face OLED screen all confirmed. Phase 2 (touch-hold settings menu) and Phase 3 (bot-to-bot ID/password linking) not started. MQTT/secure messages between robots not started |
+| Stage 3: Wi-Fi, BLE setup, OTA | **Passed on real hardware** on 2026-12-30: BLE always-advertising, passkey pairing, multi-network Wi-Fi (save/reconnect), Wi-Fi info + bot password shown on the webpage, and a full OTA update (3.2.0 → 3.2.1) end to end — download, SHA-256 verify, flash, reboot, boot-confirmed-healthy, version-downgrade guard, "Updating firmware" sleepy-face screen. Fully confirmed |
+| Phase 2: on-device Settings menu | **Written and compiles; flashed to real hardware, but the 10-second-hold gesture that opens it is NOT confirmed working.** See section 11 |
+| Phase 3: bot-to-bot MQTT link | **Written and compiles; not hardware-tested at all.** No broker is configured yet (CloudAMQP/LavinMQ instance is being set up by the user), and only one physical robot exists to test pairing with. See section 11 |
 | Stage 4: webpage for drawings and messages | Designed, not coded |
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
 | Stage 6: shared pet and reminders | Designed, not coded |
@@ -40,14 +44,27 @@ A probe build (BLE + Wi-Fi + TLS + the display driver, no feature code) used 95%
 
 **Flashed and tested on real hardware on 2026-12-29: BLE Wi-Fi setup passed end to end.** Boot confirmed healthy (the rollback self-check). A 5-second hold started setup mode (advertised as `emobotQ`), the phone connected over BLE, wrote the Wi-Fi SSID and password, the robot connected and got an IP, and setup mode turned itself off automatically once Wi-Fi came up. Wi-Fi then briefly dropped and reconnected by itself with no help, proving the retry logic too. The face kept animating throughout; no crash or reboot.
 
-Stage 3 is now fully confirmed on real hardware, OTA included. Firmware version in `config.h` on `main` is **3.2.0**; the robot itself is running the OTA-delivered **3.2.1** test build (published only to `gh-pages`, not yet folded back into `main`'s `config.h`).
+Stage 3 is fully confirmed on real hardware, OTA included. `FIRMWARE_VERSION` in `config.h` is **3.3.0** (bumped from 3.2.1 when Phase 2/3 work started; this has only been direct-flashed for testing, never published as an OTA manifest, so the downgrade guard has not been exercised against it).
+
+### What happened with Phase 2 (settings menu) and Phase 3 (bot linking), 2026-12-30
+
+Both were built in the same session, on top of stage 3:
+
+- **`settings_menu.h`** (new file): a 10-second touch hold opens/closes a Settings screen on the OLED. While open, 1 tap moves the selection down, 2 taps (within `TOUCH_TAP_GROUP_MS`) move it up, 3+ taps select/toggle. Items: Wi-Fi status, ID & password, Forget Wi-Fi, Reset robot, Exit. Forget-Wi-Fi and Reset go through a Yes/Cancel confirm screen first. "Reset robot" calls `SettingsStore::resetAll()` (clears Wi-Fi, bot password, paired-bot info) and reboots.
+- **Touch feedback** (item 7 of the original feature list): every touch shows a small dot at the top of the OLED and makes the face glance toward the touch sensor (`FaceAnimation::glanceToward()`), via `TOUCH_DOT_MS`/`TOUCH_GAZE_*` in `config.h`.
+- **`mqtt_manager.h`** (new file): connects to an MQTT broker (host/port/user/pass read from NVS, set over BLE - never compiled in) using **PubSubClient** over `WiFiClientSecure` (MQTTS, port 8883). Runs in its own FreeRTOS task like `ota_manager.h`. **Pairing scheme actually implemented is simpler than the original design in section 8 below**: every message is AES-256-GCM-encrypted with a key = SHA-256(the *recipient's own bot password*). Entering a peer's ID+password (on the webpage's new "Link to another bot" card) sends one message to that peer's inbox topic (`emosync/<id>/in`), encrypted with the peer's password; the peer decrypts it with its own password, learns the sender's ID *and* the sender's own password (carried inside the encrypted payload), and stores both - which is enough to pair both directions from one, one-sided action. `settings_store.h` gained `hasBroker()/brokerHost()/brokerPort()/brokerUser()/brokerPass()/setBroker()` and `pairedBotKey()`.
+- **Emotion-sync wiring**: a touch (`touch:short`/`touch:long`) is sent to the paired peer over MQTT; the peer plays its own short reaction (curious-then-happy / love-then-happy) - never the exact mirrored expression, per the project's own rule that a reaction is never sent on as a new emotion.
+- **BLE**: three new characteristics, `BLE_CHAR_BROKER` (write broker config), `BLE_CHAR_PAIR` (write `{id, password}`), `BLE_CHAR_PAIR_INFO` (read/notify pairing status).
+- **Webpage**: new "MQTT broker" and "Link to another bot" cards, so broker credentials and peer ID/password are typed directly into the browser - they never need to pass through Git, the firmware binary, or an AI agent.
+- Everything above **compiles clean** (69% flash, 18% RAM) and was flashed to the one real robot. Short/long touch reactions were reconfirmed working on the new build. The Settings menu's 10-second-hold open gesture was not confirmed (see section 11). MQTT/pairing has not been exercised at all - no broker is configured, and there is only one physical robot.
 
 ## 4. Next steps
 
-1. Bump `FIRMWARE_VERSION` in `main`'s `config.h` to match what the robot is actually running (3.2.1), so the next real release isn't a redundant version.
-2. Build **Phase 2**: a 10-second touch-hold settings menu on the OLED (reset, Wi-Fi/Bluetooth toggles), 1-tap = down / 2-tap = up navigation, triple-tap = select, a selection arrow, and touch feedback (a dot at the top of the screen, face glancing toward the touch sensor).
-3. Build **Phase 3**: actual bot-to-bot linking — entering one bot's ID+password on the other reconnects them by default until Reset is pressed. Needs an MQTT/message-protocol layer (designed in `docs\feature-plan-and-message-protocol.md`, not coded) since only one physical robot exists to test against; test with a PC script simulating "bot 2".
-4. `docs\feature-plan-and-message-protocol.md` still describes an old 5-second-hold setup mode with a timeout — now obsolete, since BLE advertises continuously. Needs a correction pass.
+1. **Finish diagnosing the 10-second-hold bug** (section 11) - this blocks finishing Phase 2.
+2. Once CloudAMQP/LavinMQ is up (user is setting it up themselves) and its hostname is known: confirm the TLS root CA `mqtt_manager.h` currently borrows from `ota_manager.h` (`GITHUB_PAGES_ROOT_CA`, ISRG Root X1) actually matches the broker's certificate - it may not.
+3. Test Phase 3 pairing. Only one physical robot exists, so this needs either a second robot or a PC script that speaks the same MQTT envelope (connects to the same broker, publishes to `emosync/<id>/in` with the right AES-GCM payload) to stand in as "bot 2", as the advisor suggested earlier in the project.
+4. `docs\feature-plan-and-message-protocol.md` describes an older design (a public broker, a pairing-link secret key, a 5-second-hold setup mode) that Phase 3's actual implementation has mostly superseded. Needs a correction pass once Phase 3 is confirmed working, so the doc matches the code.
+5. Stage 4 (webpage drawings/messages) and the rest of stage 5/6 are still just designed, not coded.
 
 ## 5. Hardware
 
@@ -92,19 +109,21 @@ On GitHub, a personal repo cannot have a second admin. jenybhatt can be a collab
 
 - Arduino C++, board **ESP32 Dev Module** (`esp32:esp32:esp32`), Partition Scheme **min_spiffs** (1.9MB per OTA app slot — the DOIT DevKit V1 board definition used for stages 1-2 has no partition-scheme option and only gives 1.25MB, too small once BLE+WiFi+TLS are added for stage 3). ESP32 core 3.x or newer.
 - Libraries: Adafruit SH110X, Adafruit GFX and Adafruit BusIO. (The OLED is an SH1106 clone sold as "0.96 inch SSD1306"; driving it with the SSD1306 library gave unclear/garbled pixels.)
-- `ROBOT_ID` in `config.h` is `'A'` or `'B'`. Everything else is the same on both robots.
+- From stage 3 on, the robot ID is **not** `'A'`/`'B'` in `config.h` any more: `settings_store.h` derives a stable 6-digit ID from the chip's own MAC (`ESP.getEfuseMac()`), so both robots run the exact same `.bin` (needed since OTA makes it public) and still never collide. The stage 1/2 `'A'`/`'B'` scheme only applies to those two earlier, simpler sketches.
 - The sketch folder must stay named `EmotionSync`.
 - The face has ten expressions: neutral, happy, sad, angry, surprised, excited, sleepy, curious, worried and love.
-- A tap shows surprised, then happy. A hold of about 1 second shows heart eyes, then happy.
+- A tap shows surprised, then happy. A hold of about 1 second shows heart eyes, then happy. A 10-second hold is meant to open the Settings menu (Phase 2) - see section 11 for its current bug.
 - In stage 2, type `0` to `9` in the Serial Monitor at 115200 baud for one face, `t` for a tour, or `b` for a blink.
 
-Rules for new code: nothing in `loop()` may block, network work runs in its own task, the robot never waits for the other robot, and a reaction is never sent on as a new emotion. Keep TLS certificate checks on, and keep Wi-Fi passwords and the pairing key out of Git.
+Rules for new code: nothing in `loop()` may block, network work runs in its own FreeRTOS task (see `ota_manager.h` and `mqtt_manager.h` for the pattern), the robot never waits for the other robot, and a reaction is never sent on as a new emotion. Keep TLS certificate checks on, and keep Wi-Fi passwords, the bot password and MQTT broker credentials out of Git - all three are only ever in NVS, set over BLE.
 
 ## 8. Design for the later stages
 
-- **Connection:** both robots and the webpage talk through the free public broker `broker.emqx.io`. Robots use MQTT over TLS on port 8883. The webpage uses secure WebSocket on port 8084, path `/mqtt`.
-- **Security:** the pairing link holds a secret key after the `#`. Messages are encrypted with AES-GCM, and robots ignore anything made without the key.
-- **Topics:** a random project name, then `botA` or `botB`, then `status`, `mood`, `pet`, `event`, `ack`, `drawing`, `message`, `command` or `settings`. All use QoS 1.
+**Note: the Connection and Security bullets below are the original design and no longer match what Phase 3 actually built (section 3/4 above).** Phase 3 uses a user-owned CloudAMQP/LavinMQ broker (not the public `broker.emqx.io`) and derives each message's AES-GCM key from the recipient's own bot password (not a separate pairing-link key). The Topics/Message-fields/Drawings bullets are still just designs for stage 4+, not built yet, and may need to change to match Phase 3's simpler envelope once that's coded.
+
+- ~~**Connection:** both robots and the webpage talk through the free public broker `broker.emqx.io`. Robots use MQTT over TLS on port 8883. The webpage uses secure WebSocket on port 8084, path `/mqtt`.~~ Superseded: see Phase 3 in section 3.
+- ~~**Security:** the pairing link holds a secret key after the `#`. Messages are encrypted with AES-GCM, and robots ignore anything made without the key.~~ Superseded: see Phase 3 in section 3.
+- **Topics:** a random project name, then `botA` or `botB`, then `status`, `mood`, `pet`, `event`, `ack`, `drawing`, `message`, `command` or `settings`. All use QoS 1. (Phase 3 instead uses one inbox topic per robot ID, `emosync/<id>/in`; PubSubClient as used only supports QoS 0 publishes in practice.)
 - **Message fields:** `v`, `id`, `from`, `to`, `session`, `seq`, `ts`, `type` and `data`. Everything except `v` is encrypted. Robots reject messages over 3,072 bytes.
 - **Drawings:** 128 x 64 pixels, exactly 1,024 bytes once decoded, shown for 5 seconds. Text and emoji are turned into the same kind of picture by the webpage and shown for 8 seconds.
 - **Webpage:** plain HTML, CSS and JavaScript with MQTT.js, hosted on GitHub Pages. It says "shown" only after the robot confirms.
@@ -134,5 +153,21 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 | `docs\power-system-design.md` | Power circuit, parts list, calculations and sources |
 | `enclosure` | Body print files, pictures and assembly steps |
 | `logs` | Results of each upload, created by the script |
+| `firmware\stage3\EmotionSync\settings_menu.h` | Phase 2: the on-device Settings menu |
+| `firmware\stage3\EmotionSync\mqtt_manager.h` | Phase 3: the MQTT bot-to-bot link |
+| `webpage\index.html` | Setup page over Web Bluetooth: Wi-Fi, firmware update, MQTT broker and bot-linking cards. A copy lives on the `gh-pages` branch for GitHub Pages hosting and must be synced by hand (`git show main:webpage/index.html > index.html` while on `gh-pages`) |
 
 `README.md` and the original parts of `docs` were written earlier. Where they differ from this file, this file is newer.
+
+## 11. Current blocker and open work (as of 2026-12-30, end of session)
+
+**The robot's USB connection dropped mid-session and was not confirmed reconnected.** A flash attempt reported "No ESP32 was found", and the serial port (COM4) then refused to open at all for several retries. This is a USB/hardware-level issue, not a firmware bug - check the cable and the port, and confirm `arduino-cli upload` can see the board again, before doing anything else.
+
+**Open bug: the Settings menu's 10-second hold does not reliably open it.** Timeline:
+1. First report: holding the sensor for what felt like 10 seconds didn't open the menu ("10 seconds is taking longer").
+2. Hypothesis: the TTP223 touch chip periodically recalibrates its own baseline, which can drop its output for a moment even mid-touch; the original timer (`input_manager.h`, a single `pressedAt_` reset on every release) would treat that as a release and restart the 10-second count from zero.
+3. Fix attempted: `TOUCH_HOLD_GRACE_MS` (600 ms) - a new press within that long after a release is treated as a continued hold rather than a fresh one (`holdAnchor_`/`lastReleaseAt_` in `input_manager.h`), so a brief glitch shouldn't restart the timer.
+4. Re-tested: **still did not open** ("not working tried it"). Short touch (surprised-then-happy) and long touch (800 ms, love-then-happy) both fire correctly and promptly, so basic touch sensing itself is healthy - only the 10-second threshold is the problem.
+5. Added `[TOUCH-DBG]` Serial logging (every press logs the gap since the last release and whether it was treated as "bridged" or "fresh hold"; every release logs how long that segment was held) to see the actual raw signal behavior during a hold, instead of guessing at `TOUCH_HOLD_GRACE_MS` again. This build was flashed, but the USB dropout (above) happened before a hold was tried against it, so **no debug log has actually been captured yet**.
+
+**Next step for whoever picks this up:** get the USB connection back, try the 10-second hold again, and read the `[TOUCH-DBG]` lines in the Serial Monitor (115200 baud) or via a script like the session's scratch `watch-serial.ps1` pattern (open `COM4` at 115200, print every line). That will show directly whether the sensor is actually glitching (and for how long - `TOUCH_HOLD_GRACE_MS` may just need to be bigger than 600 ms) or whether something else is going on (e.g. the person's finger genuinely lifting, not a chip glitch, in which case bridging gaps isn't the right fix at all and the gesture itself may need to change, e.g. to a tap-then-hold pattern instead of one unbroken 10 s touch).

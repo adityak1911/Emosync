@@ -30,6 +30,20 @@ constexpr uint32_t TOUCH_DEBOUNCE_MS  = 30;
 constexpr uint32_t TOUCH_LONG_MS      = 800;
 constexpr uint32_t TOUCH_MENU_MS      = 10000;  // hold this long to open/close Settings
 constexpr uint32_t TOUCH_TAP_GROUP_MS = 400;    // taps closer together than this count as one group
+// The TTP223 periodically recalibrates its own baseline, which can drop its
+// output for a moment even mid-touch. Without this, that moment reads as a
+// release, and a sustained hold restarts the Long/Menu timers from zero -
+// so holding for the full 10 s can otherwise never fire. A new press within
+// this long after a release is treated as the same continuous hold.
+constexpr uint32_t TOUCH_HOLD_GRACE_MS = 600;
+
+// Feedback on every touch (item 7 of the feature list): a dot at the top of
+// the screen, and the face glancing toward the sensor. The sensor sits below
+// the display, so the default glance is downward; adjust to match the build.
+constexpr uint32_t TOUCH_DOT_MS       = 400;
+constexpr float    TOUCH_GAZE_X       = 0.0f;
+constexpr float    TOUCH_GAZE_Y       = 6.0f;
+constexpr uint32_t TOUCH_GAZE_HOLD_MS = 600;
 
 // ---------- BLE setup (always advertising, passkey-protected) ----------
 // Must match webpage/index.html exactly: it is the only other place these
@@ -44,7 +58,19 @@ constexpr const char* BLE_CHAR_FW_VERSION = "7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b
 constexpr const char* BLE_CHAR_UPDATE     = "7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_WIFI_INFO  = "7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_BOT_PASSWORD = "7e1a000a-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
-constexpr const char* FIRMWARE_VERSION    = "3.2.1";
+constexpr const char* BLE_CHAR_BROKER     = "7e1a000b-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
+constexpr const char* BLE_CHAR_PAIR       = "7e1a000c-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
+constexpr const char* BLE_CHAR_PAIR_INFO  = "7e1a000d-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
+constexpr const char* FIRMWARE_VERSION    = "3.3.0";
+
+// ---------- MQTT bot-to-bot link (Phase 3) ----------
+// The broker host/port are not secret by themselves; the username and
+// password are, so all four are only ever set over BLE into NVS (like
+// Wi-Fi), never compiled in. Port 8883 is MQTTS (TLS) - the project rule
+// is TLS checks stay on for anything that crosses the open internet.
+constexpr uint16_t MQTT_DEFAULT_PORT   = 8883;
+constexpr uint32_t MQTT_RECONNECT_MS   = 5000;
+constexpr uint32_t MQTT_PRESENCE_MS    = 15000;  // how often to tell the peer "I'm here"
 
 // ---------- Wi-Fi ----------
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;

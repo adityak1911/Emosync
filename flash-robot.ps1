@@ -82,6 +82,10 @@ if ($Stage -ge 3 -and $libs -notmatch 'NimBLE-Arduino') {
   Run-Cli @('lib', 'install', 'NimBLE-Arduino')
   if ($code -ne 0) { Stop-Here 'NimBLE-Arduino did not install.' }
 } elseif ($Stage -ge 3) { Say 'NimBLE-Arduino: already installed' }
+if ($Stage -ge 3 -and $libs -notmatch 'PubSubClient') {
+  Run-Cli @('lib', 'install', 'PubSubClient')
+  if ($code -ne 0) { Stop-Here 'PubSubClient did not install.' }
+} elseif ($Stage -ge 3) { Say 'PubSubClient: already installed' }
 
 # 5. Compile, then upload.
 Run-Cli @('compile', '--fqbn', $fqbn, $sketch)

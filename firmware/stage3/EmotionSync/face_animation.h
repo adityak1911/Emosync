@@ -62,6 +62,14 @@ class FaceAnimation {
     blinkStart_ = millis();
   }
 
+  // Overrides the spontaneous gaze to look toward (x, y) for holdMs, so the
+  // face can glance toward the touch sensor when it is touched.
+  void glanceToward(float x, float y, uint32_t holdMs) {
+    gazeTargetX_ = x;
+    gazeTargetY_ = y;
+    nextGaze_ = millis() + holdMs;
+  }
+
   // Advances everything that moves. Call on every loop() pass; never waits.
   void updateFaceAnimation() {
     const uint32_t now = millis();

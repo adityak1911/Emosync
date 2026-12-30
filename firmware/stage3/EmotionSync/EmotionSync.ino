@@ -19,12 +19,14 @@
 #include "settings_store.h"
 #include "wifi_manager.h"
 #include "ota_manager.h"
+#include "mqtt_manager.h"
 #include "ble_manager.h"
 #include "display_manager.h"
 #include "emotion_types.h"
 #include "face_animation.h"
 #include "input_manager.h"
 #include "led_manager.h"
+#include "settings_menu.h"
 
 #if ESP_ARDUINO_VERSION_MAJOR < 3
 #error "Please update 'esp32 by Espressif Systems' to 3.x or newer in Boards Manager."
@@ -35,11 +37,13 @@ constexpr uint32_t TOUR_STEP_MS = 3000;
 SettingsStore settings;
 WifiManager wifi;
 OtaManager ota;
+MqttManager mqtt;
 BleManager ble;
 DisplayManager display;
 FaceAnimation face;
 InputManager input;
 LedManager led;
+SettingsMenu menu;
 
 bool tourActive = false;
 uint8_t tourIndex = 0;
@@ -47,10 +51,18 @@ uint32_t tourStepStart = 0;
 uint32_t longestLoopMs = 0;
 uint32_t lastStatusPrint = 0;
 bool bootConfirmed = false;
+uint32_t touchDotUntil = 0;
 
 void showLasting(Emotion emotion) {
   face.setExpression(emotion);
   Serial.printf("[FACE] %s\n", emotionName(emotion));
+}
+
+// A small dot at the top of the screen and a glance toward the sensor, on
+// every touch action, menu open or not (item 7 of the feature list).
+void drawTouchDot(Adafruit_GFX& canvas) {
+  if (touchDotUntil == 0 || int32_t(millis() - touchDotUntil) >= 0) return;
+  canvas.fillCircle(OLED_WIDTH / 2, 3, 2, SH110X_WHITE);
 }
 
 void handleTouch() {
@@ -59,20 +71,55 @@ void handleTouch() {
   static const FaceAnimation::Step longReaction[] = {
       {Emotion::Love, 4000}, {Emotion::Happy, 1500}};
 
-  switch (input.update()) {
+  const TouchEvent event = input.update();
+  if (event == TouchEvent::Pressed) {
+    touchDotUntil = millis() + TOUCH_DOT_MS;
+    face.glanceToward(TOUCH_GAZE_X, TOUCH_GAZE_Y, TOUCH_GAZE_HOLD_MS);
+  }
+
+  switch (event) {
     case TouchEvent::ShortTouch:
-      Serial.println("[TOUCH] Short touch: surprised, then happy");
-      face.playReaction(shortReaction, 2);
+      if (menu.isOpen()) {
+        menu.registerTap();
+      } else {
+        Serial.println("[TOUCH] Short touch: surprised, then happy");
+        face.playReaction(shortReaction, 2);
+        mqtt.sendEvent("touch:short");
+      }
       break;
     case TouchEvent::LongTouch:
-      Serial.println("[TOUCH] Long touch: love, then happy");
-      face.playReaction(longReaction, 2);
+      if (!menu.isOpen()) {
+        Serial.println("[TOUCH] Long touch: love, then happy");
+        face.playReaction(longReaction, 2);
+        mqtt.sendEvent("touch:long");
+      }
       break;
     case TouchEvent::MenuHold:
-      Serial.println("[TOUCH] 10s hold: Settings (not built yet)");
+      menu.toggle();
+      Serial.println(menu.isOpen() ? "[TOUCH] 10s hold: Settings open"
+                                    : "[TOUCH] 10s hold: Settings closed");
       break;
     default:
       break;
+  }
+}
+
+// The paired bot's own reaction, never its exact expression (project rule:
+// a reaction is never sent on as a new emotion) - a touch there shows up
+// here as its own short, distinct reaction instead of a mirrored face.
+void handlePeerEvents() {
+  const String event = mqtt.takeInboundEvent();
+  if (event.length() == 0) return;
+  static const FaceAnimation::Step peerShort[] = {
+      {Emotion::Curious, 800}, {Emotion::Happy, 1200}};
+  static const FaceAnimation::Step peerLong[] = {
+      {Emotion::Love, 1500}, {Emotion::Happy, 1200}};
+  if (event == "touch:long") {
+    Serial.println("[MQTT] Peer touched (long): love, then happy");
+    face.playReaction(peerLong, 2);
+  } else if (event == "touch:short") {
+    Serial.println("[MQTT] Peer touched (short): curious, then happy");
+    face.playReaction(peerShort, 2);
   }
 }
 
@@ -179,10 +226,12 @@ void printStatus() {
   const uint32_t now = millis();
   if (now - lastStatusPrint < STATUS_PRINT_MS) return;
   lastStatusPrint = now;
-  Serial.printf("[STATUS] up %lu s | OLED %s | touch %s | face %s | wifi %d | free heap %lu | longest loop %lu ms\n",
+  Serial.printf("[STATUS] up %lu s | OLED %s | touch %s | face %s | wifi %d | mqtt %s | paired %s | free heap %lu | longest loop %lu ms\n",
                 (unsigned long)(now / 1000), display.isOnline() ? "ok" : "MISSING",
                 input.isReady() ? "ready" : "WAITING", emotionName(face.shownExpression()),
-                int(wifi.state()), (unsigned long)ESP.getFreeHeap(), (unsigned long)longestLoopMs);
+                int(wifi.state()), mqtt.isConnected() ? "up" : "down",
+                settings.hasPairedBot() ? (mqtt.isPeerOnline() ? "yes(online)" : "yes(offline)") : "no",
+                (unsigned long)ESP.getFreeHeap(), (unsigned long)longestLoopMs);
   longestLoopMs = 0;
 }
 
@@ -199,10 +248,11 @@ void setup() {
   input.begin();
   display.begin();
   face.begin();
-  ble.begin(settings, wifi, ota);
+  ble.begin(settings, wifi, ota, mqtt);
 
   wifi.begin(settings);
   wifi.connectFromSaved();
+  mqtt.begin(settings, wifi);
 
   Serial.println("[HELP] Type 0-9 for one expression, t for a tour, b for a blink");
   Serial.printf("[HELP] Bluetooth is always on: look for \"emoBot%lu\" and enter the passkey shown here\n",
@@ -214,6 +264,8 @@ void loop() {
 
   led.update();
   handleTouch();
+  menu.update(settings);
+  handlePeerEvents();
   handleSerial();
   updateTour();
   wifi.update();
@@ -225,10 +277,16 @@ void loop() {
     // since disconnected: the download/flash keeps running regardless.
     if (ota.isBusy()) {
       drawUpdatingScreen(display.canvas(), ota.status());
-    } else if (ble.isCentralConnected()) {
-      drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
     } else {
-      face.draw(display.canvas());
+      // A 10 s hold opens Settings from any screen, phone connected or not.
+      if (menu.isOpen()) {
+        menu.draw(display.canvas(), settings, wifi);
+      } else if (ble.isCentralConnected()) {
+        drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
+      } else {
+        face.draw(display.canvas());
+      }
+      drawTouchDot(display.canvas());
     }
     display.endFrame();
   }

@@ -265,6 +265,25 @@
       else if (/connecting|pairing|choose|scanning|checking|watching/.test(t)) statusDot.classList.add('busy');
     }
 
+    // The robot may vanish without a clean disconnect (powered off, out of range), and some phones are
+    // slow to say so, so also poke it every few seconds and treat a failed read as "gone".
+    let linkTimer = null;
+    function onRobotGone() {
+      clearInterval(linkTimer);
+      for (const id of ['deviceSection', 'wifiSection', 'brokerSection', 'pairSection', 'drawSection', 'messageSection', 'specialSection', 'otaSection']) {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      }
+      setStatus('Disconnected from the robot. Tap Connect to robot to reconnect.');
+    }
+    function startLinkWatch(device) {
+      clearInterval(linkTimer);
+      linkTimer = setInterval(async () => {
+        if (!device.gatt.connected) { onRobotGone(); return; }
+        try { await chars.pairInfo.readValue(); } catch (e) { onRobotGone(); }
+      }, 4000);
+    }
+
     function reveal(id) {
       const el = document.getElementById(id);
       el.classList.remove('hidden');
@@ -362,14 +381,8 @@
           filters: [{ services: [SETUP_SERVICE] }],
         });
         setStatus('Connecting to ' + (device.name || 'robot') + '…');
-        device.addEventListener('gattserverdisconnected', () => {
-          // The bot went away (powered off, out of range, or taken by another phone): reset the page.
-          for (const id of ['deviceSection', 'wifiSection', 'brokerSection', 'pairSection', 'drawSection', 'messageSection', 'specialSection', 'otaSection']) {
-            const el = document.getElementById(id);
-            if (el) el.classList.add('hidden');
-          }
-          setStatus('Disconnected from the robot. Tap Connect to robot to reconnect.');
-        });
+        device.addEventListener('gattserverdisconnected', onRobotGone);
+        startLinkWatch(device);
         const server = await device.gatt.connect();
         const service = await server.getPrimaryService(SETUP_SERVICE);
 

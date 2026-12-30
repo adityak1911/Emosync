@@ -15,7 +15,7 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 | Stage 1: OLED, touch and LED test | **Passed on real hardware** on 2026-12-29: boot, OLED picture, LED heartbeat, short and long touch all confirmed by eye after switching the OLED driver to SH110X |
 | Stage 2: animated face | **Passed on real hardware** on 2026-12-29: idle face, blinking, short and long touch reactions all confirmed by eye during the 60-second automated listen. The full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet |
 | Upload script | Finds the ESP32 on COM4. Confirmed working |
-| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | **BLE Wi-Fi setup passed on real hardware** on 2026-12-29: connect, set Wi-Fi, auto-reconnect after a drop. OTA itself not yet exercised (no update has been attempted). MQTT/secure messages between robots not started |
+| Stage 3: Wi-Fi, BLE setup, OTA and secure messages | **Passed on real hardware** on 2026-12-30: BLE always-advertising, passkey pairing, multi-network Wi-Fi (save/reconnect), Wi-Fi info + bot password shown on the webpage, and a full OTA update (3.2.0 → 3.2.1) end to end — download, SHA-256 verify, flash, reboot, boot-confirmed-healthy, version-downgrade guard refusing a repeat of the same version, and the "Updating firmware" sleepy-face OLED screen all confirmed. Phase 2 (touch-hold settings menu) and Phase 3 (bot-to-bot ID/password linking) not started. MQTT/secure messages between robots not started |
 | Stage 4: webpage for drawings and messages | Designed, not coded |
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
 | Stage 6: shared pet and reminders | Designed, not coded |
@@ -40,14 +40,14 @@ A probe build (BLE + Wi-Fi + TLS + the display driver, no feature code) used 95%
 
 **Flashed and tested on real hardware on 2026-12-29: BLE Wi-Fi setup passed end to end.** Boot confirmed healthy (the rollback self-check). A 5-second hold started setup mode (advertised as `emobotQ`), the phone connected over BLE, wrote the Wi-Fi SSID and password, the robot connected and got an IP, and setup mode turned itself off automatically once Wi-Fi came up. Wi-Fi then briefly dropped and reconnected by itself with no help, proving the retry logic too. The face kept animating throughout; no crash or reboot.
 
-Still needed before stage 3 is fully confirmed: a wrong password shows an error and allows retry, reboot reconnects by itself from a cold boot, and an actual OTA update (built as a second `.bin`) to confirm the download+verify+rollback path, which has not been exercised yet.
+Stage 3 is now fully confirmed on real hardware, OTA included. Firmware version in `config.h` on `main` is **3.2.0**; the robot itself is running the OTA-delivered **3.2.1** test build (published only to `gh-pages`, not yet folded back into `main`'s `config.h`).
 
 ## 4. Next steps
 
-1. Check flash size headroom before adding BLE, Wi-Fi and TLS to one firmware image; switch the partition scheme to `min_spiffs` if needed, so OTA still has two app slots.
-2. Build stage 3: move `ROBOT_ID`, the Wi-Fi SSID and password into NVS (never compiled into the `.bin`, since OTA makes it public) with a BLE setup mode, encrypted pairing with a passkey shown on the OLED, and a Web Bluetooth setup page (Android/desktop Chrome only; no iOS Safari support, confirmed acceptable).
-3. Fix the OTA design before building it: rollback is not automatic in Arduino-ESP32 without calling `esp_ota_mark_app_valid_cancel_rollback()` after a health check, so "cannot brick the robot" does not hold yet.
-4. The repo is now public, so host the webpage, OTA manifest and `.bin` right here (e.g. GitHub Pages) rather than a separate repo. Nothing secret (Wi-Fi password, pairing key) may ever be committed, since the whole history is now visible to anyone.
+1. Bump `FIRMWARE_VERSION` in `main`'s `config.h` to match what the robot is actually running (3.2.1), so the next real release isn't a redundant version.
+2. Build **Phase 2**: a 10-second touch-hold settings menu on the OLED (reset, Wi-Fi/Bluetooth toggles), 1-tap = down / 2-tap = up navigation, triple-tap = select, a selection arrow, and touch feedback (a dot at the top of the screen, face glancing toward the touch sensor).
+3. Build **Phase 3**: actual bot-to-bot linking — entering one bot's ID+password on the other reconnects them by default until Reset is pressed. Needs an MQTT/message-protocol layer (designed in `docs\feature-plan-and-message-protocol.md`, not coded) since only one physical robot exists to test against; test with a PC script simulating "bot 2".
+4. `docs\feature-plan-and-message-protocol.md` still describes an old 5-second-hold setup mode with a timeout — now obsolete, since BLE advertises continuously. Needs a correction pass.
 
 ## 5. Hardware
 

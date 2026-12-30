@@ -137,7 +137,8 @@ class MqttManager {
     portEXIT_CRITICAL(&mux_);
 
     settings_->setPairedBot(peerId, peerKey);
-    publishEncrypted(peerId, peerKey, "{\"type\":\"pair\",\"key\":\"" + jsonEscape(settings_->password()) + "\"}");
+    // Retained, so a peer that is offline now still receives it when it next connects.
+    publishEncrypted(peerId, peerKey, "{\"type\":\"pair\",\"key\":\"" + jsonEscape(settings_->password()) + "\"}", true);
     Serial.printf("[MQTT] Pair request sent to %lu\n", (unsigned long)peerId);
   }
 
@@ -164,13 +165,14 @@ class MqttManager {
     if (lastPeerSeen_ != 0 && now - lastPeerSeen_ > MQTT_PRESENCE_MS * 3) peerOnline_ = false;
   }
 
-  void publishEncrypted(uint32_t peerId, const String& peerPasswordKey, const String& innerJson) {
+  void publishEncrypted(uint32_t peerId, const String& peerPasswordKey, const String& innerJson,
+                        bool retained = false) {
     uint8_t key[32];
     sha256Of(peerPasswordKey, key);
     const String ct = gcmEncryptBase64(key, innerJson);
     const String outer = "{\"from\":" + String(settings_->robotId()) + ",\"ct\":\"" + ct + "\"}";
     const String topic = "emosync/" + String(peerId) + "/in";
-    client_.publish(topic.c_str(), outer.c_str());
+    client_.publish(topic.c_str(), outer.c_str(), retained);
   }
 
   // PubSubClient callbacks must be a plain function pointer; route through
@@ -203,6 +205,7 @@ class MqttManager {
       lastPeerSeen_ = millis();
       peerOnline_ = true;
       Serial.printf("[MQTT] Paired with %lu\n", (unsigned long)from);
+      client_.publish(inboxTopic().c_str(), (const uint8_t*)"", 0, true);  // clear the retained request
     } else if (type == "event" && settings_->hasPairedBot() && from == settings_->pairedBotId()) {
       lastPeerSeen_ = millis();
       peerOnline_ = true;

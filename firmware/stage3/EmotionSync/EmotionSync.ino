@@ -611,7 +611,8 @@ void loop() {
     display.endFrame();
   }
 
-  if (!bootConfirmed && display.isOnline()) {
+  // A board without an OLED (a headless test bot) is confirmed after 30 s of running instead.
+  if (!bootConfirmed && (display.isOnline() || millis() > 30000)) {
     bootConfirmed = true;
     OtaManager::otaBootConfirmed();
     Serial.println("[OTA] Boot confirmed healthy");

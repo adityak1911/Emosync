@@ -209,8 +209,7 @@ class OtaManager {
     }
 
     status_ = "updated to " + version_ + ", rebooting";
-    busy_ = false;
-    delay(500);
+    delay(500);  // busy_ stays true: the screen keeps showing "updating" right up to the restart
     ESP.restart();
   }
 

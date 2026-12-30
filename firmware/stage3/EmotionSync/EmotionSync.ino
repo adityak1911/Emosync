@@ -135,6 +135,46 @@ void drawSetupScreen(Adafruit_GFX& canvas, const String& status, uint32_t passke
   canvas.print(status);
 }
 
+// Takes over the whole screen during an OTA update, even if the phone that
+// started it has since disconnected: a cute sleepy face (the robot is
+// "resting" while new firmware goes in) plus the live download/verify
+// status at the bottom, so it's never left showing a frozen face or a
+// stale Bluetooth screen while it's busy.
+void drawUpdatingScreen(Adafruit_GFX& canvas, const String& status) {
+  canvas.setTextWrap(false);
+  canvas.setTextSize(1);
+  canvas.setTextColor(SH110X_WHITE);
+  canvas.drawRect(0, 0, OLED_WIDTH, OLED_HEIGHT, SH110X_WHITE);
+
+  canvas.setCursor(16, 6);
+  canvas.print("Updating firmware");
+
+  // Sleepy face: two closed, curved eyes and a small content smile.
+  const int16_t cx = OLED_WIDTH / 2;
+  const int16_t eyeY = 28;
+  for (int16_t dx = -4; dx <= 4; dx++) {
+    const int16_t bow = (16 - dx * dx) / 6;  // a shallow downward arc
+    canvas.drawPixel(cx - 16 + dx, eyeY + bow, SH110X_WHITE);
+    canvas.drawPixel(cx + 16 + dx, eyeY + bow, SH110X_WHITE);
+  }
+  canvas.drawLine(cx - 6, eyeY + 14, cx - 2, eyeY + 17, SH110X_WHITE);
+  canvas.drawLine(cx - 2, eyeY + 17, cx + 6, eyeY + 12, SH110X_WHITE);
+
+  // Drifting "Z"s to read as sleeping, each appearing and floating up in
+  // its own slow cycle so it feels alive rather than static.
+  for (uint8_t i = 0; i < 3; i++) {
+    const uint32_t cycle = (millis() / 20 + i * 900) % 2700;
+    if (cycle > 1800) continue;
+    const int16_t zx = cx + 20 + i * 7;
+    const int16_t zy = eyeY - 10 - int16_t(cycle / 60);
+    canvas.setCursor(zx, zy);
+    canvas.print('z');
+  }
+
+  canvas.setCursor(4, 56);
+  canvas.print(status);
+}
+
 void printStatus() {
   const uint32_t now = millis();
   if (now - lastStatusPrint < STATUS_PRINT_MS) return;
@@ -181,7 +221,11 @@ void loop() {
   face.updateFaceAnimation();
 
   if (display.beginFrame()) {
-    if (ble.isCentralConnected()) {
+    // OTA takes over the screen even if the phone that started it has
+    // since disconnected: the download/flash keeps running regardless.
+    if (ota.isBusy()) {
+      drawUpdatingScreen(display.canvas(), ota.status());
+    } else if (ble.isCentralConnected()) {
       drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
     } else {
       face.draw(display.canvas());

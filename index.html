@@ -139,10 +139,12 @@
       <div class="step-label"><span class="step-num">•</span> Device</div>
       <div class="fw-row"><span>Bot ID</span><strong id="infoRobotId">--</strong></div>
       <div class="fw-row"><span>Bot password</span><strong id="infoBotPassword">--</strong></div>
+      <div class="fw-row"><span>Connection code</span><strong id="infoCode">--</strong></div>
+      <button id="copyCodeBtn" class="secondary">Copy my connection code</button>
       <div class="fw-row"><span>Connected to</span><strong id="infoSsid">--</strong></div>
       <div class="fw-row"><span>Wi‑Fi status</span><strong id="infoConnected">--</strong></div>
       <div class="fw-row"><span>IP address</span><strong id="infoIp">--</strong></div>
-      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Share this ID and password with whoever is linking their emoBot to yours.</p>
+      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Give this connection code to the other bot's page to link the two bots. They can be on different Wi&#8209;Fi networks.</p>
     </div>
 
     <div class="card hidden" id="wifiSection">
@@ -179,12 +181,10 @@
     <div class="card hidden" id="pairSection">
       <div class="step-label"><span class="step-num">4</span> Link to another bot</div>
       <div class="fw-row"><span>Linked to</span><strong id="pairStatus">Not linked</strong></div>
-      <label>Other bot's ID</label>
-      <input id="peerId" placeholder="e.g. 304821">
-      <label>Other bot's password</label>
-      <input id="peerPassword" placeholder="shown on their Device panel above">
+      <label>Other bot's connection code</label>
+      <input id="peerCode" placeholder="e.g. 304821-Ab3dEf7hKm2p" autocapitalize="off" autocomplete="off">
       <button id="linkBtn">Link</button>
-      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Stays linked across reboots until Settings &gt; Reset robot on either bot.</p>
+      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Both bots need Wi&#8209;Fi and the broker saved first. If the other bot is offline, the link completes when it next comes online. Stays linked until Settings &gt; Reset robot.</p>
     </div>
 
     <div class="card hidden" id="messageSection">
@@ -255,10 +255,41 @@
       el.classList.add('revealing');
     }
 
+    let myRobotId = '';
+    let myBotPassword = '';
+    function updateConnectionCode() {
+      document.getElementById('infoCode').textContent =
+        myRobotId && myBotPassword ? myRobotId + '-' + myBotPassword : '--';
+    }
+
+    // The first read starts the robot's scan and returns the previous result; read again once it is done.
+    async function autoScan() {
+      try {
+        await chars.scan.readValue();
+        await new Promise((r) => setTimeout(r, 5000));
+        showNetworks(JSON.parse(dec.decode(await chars.scan.readValue()) || '[]'));
+      } catch (err) { /* the Scan button still works */ }
+    }
+
+    function showNetworks(networks) {
+      const list = document.getElementById('networkList');
+      list.innerHTML = '';
+      networks.forEach((ssid, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'net-btn';
+        btn.style.animationDelay = (i * 0.04) + 's';
+        btn.textContent = '📶 ' + ssid;
+        btn.addEventListener('click', () => { document.getElementById('ssid').value = ssid; document.getElementById('password').focus(); });
+        list.appendChild(btn);
+      });
+    }
+
     function renderWifiInfo(json) {
       let info;
       try { info = JSON.parse(json); } catch { return; }
       document.getElementById('infoRobotId').textContent = info.robotId ? ('emoBot' + info.robotId) : '--';
+      myRobotId = info.robotId || '';
+      updateConnectionCode();
       document.getElementById('infoSsid').textContent = info.ssid || '(none yet)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
@@ -348,7 +379,9 @@
         document.getElementById('fwVersion').textContent = dec.decode(fwValue);
 
         const botPw = await chars.botPassword.readValue();
-        document.getElementById('infoBotPassword').textContent = dec.decode(botPw);
+        myBotPassword = dec.decode(botPw);
+        document.getElementById('infoBotPassword').textContent = myBotPassword;
+        updateConnectionCode();
 
         await chars.pairInfo.startNotifications();
         chars.pairInfo.addEventListener('characteristicvaluechanged', (e) => {
@@ -364,6 +397,7 @@
         reveal('specialSection');
         reveal('otaSection');
         renderSpecial(dec.decode(await chars.special.readValue()));
+        autoScan();
         setStatus('Connected.');
       } catch (err) {
         setStatus('Connect failed: ' + err.message);
@@ -419,10 +453,19 @@
       }
     });
 
+    document.getElementById('copyCodeBtn').addEventListener('click', async () => {
+      const code = document.getElementById('infoCode').textContent;
+      try { await navigator.clipboard.writeText(code); setStatus('Connection code copied.'); }
+      catch { setStatus('Copy failed. Select the code and copy it by hand.'); }
+    });
+
     document.getElementById('linkBtn').addEventListener('click', async () => {
-      const id = parseInt(document.getElementById('peerId').value, 10);
-      const password = document.getElementById('peerPassword').value.trim();
-      if (!id || !password) { setStatus('Enter the other bot\u2019s ID and password first.'); return; }
+      // A connection code is "<bot ID>-<bot password>"; the password never contains a dash.
+      const code = document.getElementById('peerCode').value.trim();
+      const dash = code.indexOf('-');
+      const id = parseInt(code.slice(0, dash), 10);
+      const password = code.slice(dash + 1);
+      if (dash < 1 || !id || !password) { setStatus('That is not a connection code. It looks like 304821-Ab3dEf7hKm2p.'); return; }
       try {
         const payload = JSON.stringify({ id, password });
         await chars.pair.writeValueWithResponse(enc.encode(payload));

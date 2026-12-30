@@ -52,6 +52,25 @@ uint32_t longestLoopMs = 0;
 uint32_t lastStatusPrint = 0;
 bool bootConfirmed = false;
 uint32_t touchDotUntil = 0;
+uint32_t lastActivityAt = 0;
+bool asleep = false;
+
+void wakeUp() {
+  lastActivityAt = millis();
+  if (!asleep) return;
+  asleep = false;
+  face.setExpression(Emotion::Neutral);
+  Serial.println("[FACE] waking up");
+}
+
+void sleepIfIdle() {
+  if (asleep || millis() - lastActivityAt < IDLE_SLEEP_MS) return;
+  if (menu.isOpen() || ble.isCentralConnected() || ota.isBusy() || input.isTouched()) return;
+  asleep = true;
+  tourActive = false;
+  face.setExpression(Emotion::Sleepy);
+  Serial.println("[FACE] idle, going to sleep");
+}
 
 void showLasting(Emotion emotion) {
   face.setExpression(emotion);
@@ -90,6 +109,7 @@ void handleTouch() {
 
   const TouchEvent event = input.update();
   if (event == TouchEvent::Pressed) {
+    wakeUp();
     touchDotUntil = millis() + TOUCH_DOT_MS;
     face.glanceToward(TOUCH_GAZE_X, TOUCH_GAZE_Y, TOUCH_GAZE_HOLD_MS);
   }
@@ -99,9 +119,22 @@ void handleTouch() {
       if (menu.isOpen()) {
         menu.registerTap();
       } else {
-        Serial.println("[TOUCH] Short touch: surprised, then happy");
-        face.playReaction(shortReaction, 2);
-        mqtt.sendEvent("touch:short");
+        static uint32_t lastTapAt = 0;
+        static uint8_t tapCount = 0;
+        const uint32_t now = millis();
+        tapCount = (lastTapAt && now - lastTapAt <= TOUCH_EMOTION_TAP_MS) ? tapCount + 1 : 1;
+        lastTapAt = now;
+        if (tapCount >= 3) {
+          tapCount = 0;
+          tourActive = false;
+          static uint8_t nextEmotion = 0;
+          showLasting(Emotion(nextEmotion));
+          nextEmotion = (nextEmotion + 1) % EMOTION_COUNT;
+        } else {
+          Serial.println("[TOUCH] Short touch: surprised, then happy");
+          face.playReaction(shortReaction, 2);
+          mqtt.sendEvent("touch:short");
+        }
       }
       break;
     case TouchEvent::LongTouch:
@@ -127,6 +160,7 @@ void handleTouch() {
 void handlePeerEvents() {
   const String event = mqtt.takeInboundEvent();
   if (event.length() == 0) return;
+  wakeUp();
   static const FaceAnimation::Step peerShort[] = {
       {Emotion::Curious, 800}, {Emotion::Happy, 1200}};
   static const FaceAnimation::Step peerLong[] = {
@@ -143,6 +177,7 @@ void handlePeerEvents() {
 void handleSerial() {
   if (!Serial.available()) return;
   const char key = char(Serial.read());
+  wakeUp();
   if (key >= '0' && key <= '9') {
     tourActive = false;
     showLasting(Emotion(key - '0'));
@@ -257,6 +292,7 @@ void setup() {
   OtaManager::otaBootCheck();  // rolls back by itself if the last boot never got this far before
 
   settings.begin();
+  lastActivityAt = millis();
   Serial.printf("\n[BOOT] EmotionSync stage 3, robot %lu, firmware %s, ESP32 core %s\n",
                 (unsigned long)settings.robotId(), FIRMWARE_VERSION, ESP_ARDUINO_VERSION_STR);
 
@@ -284,6 +320,7 @@ void loop() {
   menu.update(settings);
   handlePeerEvents();
   handleSerial();
+  sleepIfIdle();
   updateTour();
   wifi.update();
   ble.update();

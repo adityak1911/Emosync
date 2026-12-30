@@ -175,7 +175,12 @@
       <input id="brokerUser">
       <label>Password</label>
       <input id="brokerPass" type="password">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:normal;margin-top:10px;">
+        <input type="checkbox" id="rememberBroker" checked style="width:auto;margin:0;">
+        Remember on this device, so the next bot is one tap (stored only in this browser)
+      </label>
       <button id="saveBrokerBtn" class="secondary">Save broker</button>
+      <button id="forgetBrokerBtn" class="secondary" style="display:none;">Forget saved broker</button>
     </div>
 
     <div class="card hidden" id="pairSection">
@@ -438,6 +443,28 @@
       }
     });
 
+    // Broker details can be kept in this browser's own storage (never in Git or on the web page itself).
+    const BROKER_KEY = 'emosync.broker';
+    function loadSavedBroker() {
+      try {
+        const b = JSON.parse(localStorage.getItem(BROKER_KEY) || 'null');
+        if (!b) return;
+        document.getElementById('brokerHost').value = b.host || '';
+        document.getElementById('brokerPort').value = b.port || 8883;
+        document.getElementById('brokerUser').value = b.user || '';
+        document.getElementById('brokerPass').value = b.pass || '';
+        document.getElementById('forgetBrokerBtn').style.display = '';
+      } catch (e) { /* ignore corrupt storage */ }
+    }
+    loadSavedBroker();
+    document.getElementById('forgetBrokerBtn').addEventListener('click', () => {
+      localStorage.removeItem(BROKER_KEY);
+      for (const id of ['brokerHost', 'brokerUser', 'brokerPass']) document.getElementById(id).value = '';
+      document.getElementById('brokerPort').value = 8883;
+      document.getElementById('forgetBrokerBtn').style.display = 'none';
+      setStatus('Saved broker forgotten.');
+    });
+
     document.getElementById('saveBrokerBtn').addEventListener('click', async () => {
       const host = document.getElementById('brokerHost').value.trim();
       const port = parseInt(document.getElementById('brokerPort').value, 10) || 8883;
@@ -447,6 +474,10 @@
       try {
         const payload = JSON.stringify({ host, port, user, pass });
         await chars.broker.writeValueWithResponse(enc.encode(payload));
+        if (document.getElementById('rememberBroker').checked) {
+          localStorage.setItem(BROKER_KEY, payload);
+          document.getElementById('forgetBrokerBtn').style.display = '';
+        }
         setStatus('Broker saved.');
       } catch (err) {
         setStatus('Broker save failed: ' + err.message);

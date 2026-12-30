@@ -129,7 +129,20 @@ class MqttManager {
                               GITHUB_PAGES_ROOT_CA, nullptr, nullptr);
       }
     }
-    if (client_.connect(clientId, settings_->brokerUser().c_str(), settings_->brokerPass().c_str())) {
+    // Last will: if this robot vanishes (power off, Wi-Fi lost), the broker tells the partner at once.
+    client_.setKeepAlive(10);
+    String willTopic, willBody;
+    const bool hasWill = settings_->hasPairedBot();
+    if (hasWill) {
+      willTopic = "emosync/" + String(settings_->pairedBotId()) + "/in";
+      willBody = buildOuter(settings_->pairedBotKey(), "{\"type\":\"event\",\"data\":\"bye\"}");
+    }
+    const bool ok = hasWill
+        ? client_.connect(clientId, settings_->brokerUser().c_str(), settings_->brokerPass().c_str(),
+                          willTopic.c_str(), 1, false, willBody.c_str())
+        : client_.connect(clientId, settings_->brokerUser().c_str(), settings_->brokerPass().c_str());
+    if (ok) {
+      lastPresenceSent_ = 0;  // say hello to the partner right away
       connected_ = true;
       const String inbox = inboxTopic();
       client_.subscribe(inbox.c_str(), 1);
@@ -194,15 +207,19 @@ class MqttManager {
       publishEncrypted(settings_->pairedBotId(), settings_->pairedBotKey(),
                         "{\"type\":\"event\",\"data\":\"ping\"}");
     }
-    if (lastPeerSeen_ != 0 && now - lastPeerSeen_ > MQTT_PRESENCE_MS * 3) peerOnline_ = false;
+    if (lastPeerSeen_ != 0 && now - lastPeerSeen_ > MQTT_PRESENCE_MS * 2) peerOnline_ = false;
+  }
+
+  String buildOuter(const String& peerPasswordKey, const String& innerJson) {
+    uint8_t key[32];
+    sha256Of(peerPasswordKey, key);
+    const String ct = gcmEncryptBase64(key, innerJson);
+    return "{\"from\":" + String(settings_->robotId()) + ",\"ct\":\"" + ct + "\"}";
   }
 
   void publishEncrypted(uint32_t peerId, const String& peerPasswordKey, const String& innerJson,
                         bool retained = false) {
-    uint8_t key[32];
-    sha256Of(peerPasswordKey, key);
-    const String ct = gcmEncryptBase64(key, innerJson);
-    const String outer = "{\"from\":" + String(settings_->robotId()) + ",\"ct\":\"" + ct + "\"}";
+    const String outer = buildOuter(peerPasswordKey, innerJson);
     const String topic = "emosync/" + String(peerId) + "/in";
     client_.publish(topic.c_str(), outer.c_str(), retained);
   }
@@ -239,9 +256,15 @@ class MqttManager {
       Serial.printf("[MQTT] Paired with %lu\n", (unsigned long)from);
       client_.publish(inboxTopic().c_str(), (const uint8_t*)"", 0, true);  // clear the retained request
     } else if (type == "event" && settings_->hasPairedBot() && from == settings_->pairedBotId()) {
+      const String data = extractField(inner, "data");
+      if (data == "bye") {  // the partner's last will: it just went away
+        peerOnline_ = false;
+        lastPeerSeen_ = 0;
+        Serial.println("[MQTT] Partner went offline");
+        return;
+      }
       lastPeerSeen_ = millis();
       peerOnline_ = true;
-      const String data = extractField(inner, "data");
       if (data != "ping") {
         portENTER_CRITICAL(&mux_);
         inboundEvent_ = data;

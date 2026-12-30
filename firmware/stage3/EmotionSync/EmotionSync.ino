@@ -73,6 +73,10 @@ uint32_t loveTapDeadline = 0;
 
 bool paired() { return settings.hasPairedBot(); }
 
+// True only while the partner can actually be reached. Otherwise the bot behaves on its own:
+// touches change its own face instead of sending love codes into nothing.
+bool linked() { return paired() && mqtt.isConnected() && mqtt.isPeerOnline(); }
+
 void stopDance() {
   if (!danceUntil) return;
   danceUntil = 0;
@@ -335,7 +339,7 @@ void handleTouch() {
     case TouchEvent::ShortTouch:
       if (menu.isOpen()) {
         menu.registerTap();
-      } else if (paired()) {
+      } else if (linked()) {
         pendingLoveTaps++;
         loveTapDeadline = millis() + TOUCH_EMOTION_TAP_MS;
       } else {
@@ -360,7 +364,7 @@ void handleTouch() {
         pendingLoveTaps = 0;
         Serial.println("[TOUCH] Long touch: cuddle, then happy");
         face.playReaction(longReaction, 2);
-        if (paired()) {
+        if (linked()) {
           mqtt.sendEvent("love:hug");
           overlays.showCaption("Sent: Hug", 2000);
         }
@@ -622,7 +626,7 @@ void loop() {
         overlays.drawFull(display.canvas());
       } else if (menu.isOpen()) {
         menu.draw(display.canvas(), settings, wifi);
-      } else if (ble.isCentralConnected()) {
+      } else if (ble.showSetupScreen()) {
         drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
       } else {
         face.draw(display.canvas());

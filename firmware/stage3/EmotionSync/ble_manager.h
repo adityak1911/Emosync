@@ -153,6 +153,9 @@ class BleManager {
   }
 
   bool isCentralConnected() const { return centralConnected_; }
+  // The "Bluetooth setup" screen (with the passkey) is only needed until the phone has paired;
+  // after that the robot shows its face again while the phone keeps working.
+  bool showSetupScreen() const { return centralConnected_ && !authenticated_; }
   uint32_t lastPasskey() const { return lastPasskey_; }
   String statusForDisplay() { return currentStatus(); }
 
@@ -244,12 +247,14 @@ class BleManager {
     BleManager* owner = nullptr;
     void onConnect(NimBLEServer*, NimBLEConnInfo&) override {
       owner->centralConnected_ = true;
+      owner->authenticated_ = false;
       owner->lastStatusSent_ = "";
       owner->lastWifiInfoSent_ = "";
       Serial.println("[BLE] Phone connected");
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override {
       owner->centralConnected_ = false;
+      owner->authenticated_ = false;
       Serial.println("[BLE] Phone disconnected");
       owner->startAdvertising();  // NimBLE does not resume this by itself
     }
@@ -260,6 +265,7 @@ class BleManager {
       return passkey;
     }
     void onAuthenticationComplete(NimBLEConnInfo& info) override {
+      owner->authenticated_ = info.isEncrypted();
       Serial.println(info.isEncrypted() ? "[BLE] Paired" : "[BLE] Pairing failed");
     }
   };
@@ -448,5 +454,6 @@ class BleManager {
   String lastScanJson_ = "[]";
   bool scanPending_ = false;
   bool centralConnected_ = false;
+  bool authenticated_ = false;
   uint32_t lastPasskey_ = 0;
 };

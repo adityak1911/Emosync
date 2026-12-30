@@ -44,7 +44,7 @@ constexpr const char* BLE_CHAR_FW_VERSION = "7e1a0007-9c3e-4a2d-8f1b-c4d5e6f7a8b
 constexpr const char* BLE_CHAR_UPDATE     = "7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_WIFI_INFO  = "7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_BOT_PASSWORD = "7e1a000a-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
-constexpr const char* FIRMWARE_VERSION    = "3.2.0";
+constexpr const char* FIRMWARE_VERSION    = "3.2.1";
 
 // ---------- Wi-Fi ----------
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;

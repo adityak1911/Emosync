@@ -18,7 +18,7 @@ The owner is Shiva. They want short replies, low-cost parts, no paid services, a
 | Stage 2: animated face | **Passed on real hardware** on 2026-12-29: idle face, blinking, short and long touch reactions all confirmed by eye during the 60-second automated listen. The full interactive test list (typing `0`-`9`, `t`, `b` in the Serial Monitor) has not been run yet |
 | Upload script | Finds the ESP32 on COM4. Confirmed working |
 | Stage 3: Wi-Fi, BLE setup, OTA | **Passed on real hardware** on 2026-12-30: BLE always-advertising, passkey pairing, multi-network Wi-Fi (save/reconnect), Wi-Fi info + bot password shown on the webpage, and a full OTA update (3.2.0 → 3.2.1) end to end — download, SHA-256 verify, flash, reboot, boot-confirmed-healthy, version-downgrade guard, "Updating firmware" sleepy-face screen. Fully confirmed |
-| Phase 2: on-device Settings menu | **Written and compiles; flashed to real hardware, but the 10-second-hold gesture that opens it is NOT confirmed working.** See section 11 |
+| Phase 2: on-device Settings menu | **Passed on real hardware** on 2026-12-30: a 5-second hold (with an on-screen progress bar after 1.5 s) opens it, and tap navigation, select and exit all work. The earlier 'bug' was not a sensor glitch: the TTP223 held cleanly, but people let go at ~7 s because the face reaction ended and nothing showed the hold was still counting |
 | Phase 3: bot-to-bot MQTT link | **Written and compiles; not hardware-tested at all.** No broker is configured yet (CloudAMQP/LavinMQ instance is being set up by the user), and only one physical robot exists to test pairing with. See section 11 |
 | Stage 4: webpage for drawings and messages | Designed, not coded |
 | Stage 5: emotional sync, buzzer, battery | Designed, not coded or built |
@@ -159,15 +159,8 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 
 `README.md` and the original parts of `docs` were written earlier. Where they differ from this file, this file is newer.
 
-## 11. Current blocker and open work (as of 2026-12-30, end of session)
+## 11. Current blocker and open work (as of 2026-12-30)
 
-**The robot's USB connection dropped mid-session and was not confirmed reconnected.** A flash attempt reported "No ESP32 was found", and the serial port (COM4) then refused to open at all for several retries. This is a USB/hardware-level issue, not a firmware bug - check the cable and the port, and confirm `arduino-cli upload` can see the board again, before doing anything else.
+**Phase 2 is done** (see section 2). `TOUCH_MENU_MS` is now 5000 and `TOUCH_HOLD_GRACE_MS` was shown by `[TOUCH-DBG]` logs to be unnecessary (no dropouts seen); the debug logging and grace window are still in `input_manager.h` and can be removed. The robot is on **COM6** now (was COM4); `flash-robot.ps1` auto-detects the port.
 
-**Open bug: the Settings menu's 10-second hold does not reliably open it.** Timeline:
-1. First report: holding the sensor for what felt like 10 seconds didn't open the menu ("10 seconds is taking longer").
-2. Hypothesis: the TTP223 touch chip periodically recalibrates its own baseline, which can drop its output for a moment even mid-touch; the original timer (`input_manager.h`, a single `pressedAt_` reset on every release) would treat that as a release and restart the 10-second count from zero.
-3. Fix attempted: `TOUCH_HOLD_GRACE_MS` (600 ms) - a new press within that long after a release is treated as a continued hold rather than a fresh one (`holdAnchor_`/`lastReleaseAt_` in `input_manager.h`), so a brief glitch shouldn't restart the timer.
-4. Re-tested: **still did not open** ("not working tried it"). Short touch (surprised-then-happy) and long touch (800 ms, love-then-happy) both fire correctly and promptly, so basic touch sensing itself is healthy - only the 10-second threshold is the problem.
-5. Added `[TOUCH-DBG]` Serial logging (every press logs the gap since the last release and whether it was treated as "bridged" or "fresh hold"; every release logs how long that segment was held) to see the actual raw signal behavior during a hold, instead of guessing at `TOUCH_HOLD_GRACE_MS` again. This build was flashed, but the USB dropout (above) happened before a hold was tried against it, so **no debug log has actually been captured yet**.
-
-**Next step for whoever picks this up:** get the USB connection back, try the 10-second hold again, and read the `[TOUCH-DBG]` lines in the Serial Monitor (115200 baud) or via a script like the session's scratch `watch-serial.ps1` pattern (open `COM4` at 115200, print every line). That will show directly whether the sensor is actually glitching (and for how long - `TOUCH_HOLD_GRACE_MS` may just need to be bigger than 600 ms) or whether something else is going on (e.g. the person's finger genuinely lifting, not a chip glitch, in which case bridging gaps isn't the right fix at all and the gesture itself may need to change, e.g. to a tap-then-hold pattern instead of one unbroken 10 s touch).
+**Next: Phase 3.** Get the user's CloudAMQP/LavinMQ hostname (never the password: it goes in over BLE/webpage), check `mqtt_manager.h`'s TLS root CA matches that broker, then test pairing with a second robot or a PC script standing in for one.

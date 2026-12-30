@@ -65,6 +65,23 @@ void drawTouchDot(Adafruit_GFX& canvas) {
   canvas.fillCircle(OLED_WIDTH / 2, 3, 2, SH110X_WHITE);
 }
 
+// A bottom bar that fills while the finger is held toward the Settings
+// threshold, so it is clear the hold is still counting after the face
+// reaction ends.
+void drawHoldProgress(Adafruit_GFX& canvas) {
+  const uint32_t held = input.heldMs();
+  if (held < TOUCH_HOLD_BAR_START_MS || held >= TOUCH_MENU_MS) return;
+  const int16_t barW = OLED_WIDTH - 8;
+  const int16_t fill = int16_t(uint64_t(barW) * held / TOUCH_MENU_MS);
+  canvas.fillRect(0, OLED_HEIGHT - 12, OLED_WIDTH, 12, SH110X_BLACK);
+  canvas.drawRect(4, OLED_HEIGHT - 8, barW, 6, SH110X_WHITE);
+  canvas.fillRect(4, OLED_HEIGHT - 8, fill, 6, SH110X_WHITE);
+  canvas.setTextSize(1);
+  canvas.setTextColor(SH110X_WHITE);
+  canvas.setCursor(4, OLED_HEIGHT - 18);
+  canvas.print(menu.isOpen() ? "Keep holding: close" : "Keep holding: Settings");
+}
+
 void handleTouch() {
   static const FaceAnimation::Step shortReaction[] = {
       {Emotion::Surprised, 500}, {Emotion::Happy, 3000}};
@@ -96,8 +113,8 @@ void handleTouch() {
       break;
     case TouchEvent::MenuHold:
       menu.toggle();
-      Serial.println(menu.isOpen() ? "[TOUCH] 10s hold: Settings open"
-                                    : "[TOUCH] 10s hold: Settings closed");
+      Serial.println(menu.isOpen() ? "[TOUCH] Menu hold: Settings open"
+                                    : "[TOUCH] Menu hold: Settings closed");
       break;
     default:
       break;
@@ -287,6 +304,7 @@ void loop() {
         face.draw(display.canvas());
       }
       drawTouchDot(display.canvas());
+      drawHoldProgress(display.canvas());
     }
     display.endFrame();
   }

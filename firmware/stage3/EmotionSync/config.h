@@ -28,8 +28,9 @@ constexpr bool     TOUCH_ACTIVE_HIGH  = true;
 constexpr uint32_t TOUCH_STARTUP_MS   = 1000;   // the TTP223 needs about 0.5 s after power-on
 constexpr uint32_t TOUCH_DEBOUNCE_MS  = 30;
 constexpr uint32_t TOUCH_LONG_MS      = 800;
-constexpr uint32_t TOUCH_MENU_MS      = 10000;  // hold this long to open/close Settings
-constexpr uint32_t TOUCH_TAP_GROUP_MS = 400;    // taps closer together than this count as one group
+constexpr uint32_t TOUCH_MENU_MS      = 5000;  // hold this long to open/close Settings
+constexpr uint32_t TOUCH_HOLD_BAR_START_MS = 1500;  // progress bar appears after this long
+constexpr uint32_t TOUCH_TAP_GROUP_MS = 400;   // taps closer together than this count as one group
 // The TTP223 periodically recalibrates its own baseline, which can drop its
 // output for a moment even mid-touch. Without this, that moment reads as a
 // release, and a sustained hold restarts the Long/Menu timers from zero -

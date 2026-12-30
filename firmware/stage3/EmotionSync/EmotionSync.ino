@@ -28,6 +28,7 @@
 #include "led_manager.h"
 #include "settings_menu.h"
 #include "overlays.h"
+#include <mbedtls/base64.h>
 #include "inbox.h"
 #include "special_days.h"
 
@@ -186,6 +187,16 @@ void handleInboundEvent(const String& ev) {
     inbox.add(ev.substring(4));
     overlays.showCaption("New message!", 3000);
     Serial.printf("[INBOX] New message (%u unread)\n", inbox.unreadCount());
+  } else if (ev.startsWith("draw:")) {
+    uint8_t bits[256];
+    size_t n = 0;
+    const String b64 = ev.substring(5);
+    if (mbedtls_base64_decode(bits, sizeof(bits), &n, (const unsigned char*)b64.c_str(), b64.length()) == 0 &&
+        n == sizeof(bits)) {
+      overlays.setDrawing(bits);
+      overlays.showFull(FullOverlay::Drawing, DRAWING_MS);
+      Serial.println("[DRAW] Partner sent a drawing");
+    }
   } else if (ev == "dance") {
     startDance();
   } else if (ev == "goodnight") {

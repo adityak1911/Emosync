@@ -6,7 +6,7 @@
 #include <math.h>
 #include "config.h"
 
-enum class FullOverlay : uint8_t { None, Heart, Miss, Kiss, Hug, Together, Birthday, Anniversary };
+enum class FullOverlay : uint8_t { None, Heart, Miss, Kiss, Hug, Together, Birthday, Anniversary, Drawing };
 
 class Overlays {
  public:
@@ -15,6 +15,9 @@ class Overlays {
     fullStart_ = millis();
     fullUntil_ = fullStart_ + ms;
   }
+  // A 64x32 one-bit picture from the partner (8 bytes per row, top row first, MSB = left pixel),
+  // shown at double size.
+  void setDrawing(const uint8_t* bits) { memcpy(drawing_, bits, sizeof(drawing_)); }
   void setLabel(const char* text) { strlcpy(label_, text, sizeof(label_)); }
   void showCaption(const char* text, uint32_t ms) {
     strlcpy(caption_, text, sizeof(caption_));
@@ -34,6 +37,13 @@ class Overlays {
     c.setTextColor(SH110X_WHITE);
     const float t = float(millis() - fullStart_) / 1000.0f;
     switch (full_) {
+      case FullOverlay::Drawing:
+        for (int y = 0; y < 32; y++) {
+          for (int x = 0; x < 64; x++) {
+            if (drawing_[y * 8 + (x >> 3)] & (0x80 >> (x & 7))) c.fillRect(x * 2, y * 2, 2, 2, SH110X_WHITE);
+          }
+        }
+        break;
       case FullOverlay::Heart:
         heart(c, 64, 26, int(14 + 2.5f * sinf(t * 9.0f)));
         break;
@@ -124,6 +134,7 @@ class Overlays {
   FullOverlay full_ = FullOverlay::None;
   uint32_t fullStart_ = 0;
   uint32_t fullUntil_ = 0;
+  uint8_t drawing_[256] = {};
   char label_[20] = "";
   char caption_[24] = "";
   uint32_t captionUntil_ = 0;

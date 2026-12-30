@@ -39,7 +39,7 @@ class MqttManager {
     wifi_ = &wifi;
     instance_ = this;
     client_.setClient(secureClient_);
-    client_.setBufferSize(512);
+    client_.setBufferSize(1024);  // a drawing event is ~650 bytes once encrypted
     xTaskCreatePinnedToCore(&MqttManager::taskEntry, "mqtt", 8192, this, 1, nullptr, 0);
   }
 

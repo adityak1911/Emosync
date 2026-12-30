@@ -337,6 +337,14 @@ class BleManager {
       }
       case Field::Message: {
         // Sent on to the partner's inbox; dropped if no partner is linked.
+        // A scribble from the webpage: "draw:" + base64 of a 64x32 one-bit picture (256 bytes).
+        if (value.startsWith("draw:")) {
+          if (value.length() == 5 + 344 && settings_->hasPairedBot()) {
+            mqtt_->sendEvent(value);
+            Serial.println("[BLE] Drawing for partner queued");
+          }
+          break;
+        }
         const String text = Inbox::clean(value);
         if (text.length() && settings_->hasPairedBot()) {
           mqtt_->sendEvent("msg:" + text);

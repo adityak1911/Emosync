@@ -70,6 +70,7 @@ constexpr const char* BLE_CHAR_SPECIAL    = "7e1a000f-9c3e-4a2d-8f1b-c4d5e6f7a8b
 // Secret Message Inbox and Special Day Surprises.
 constexpr uint8_t  INBOX_MAX            = 5;
 constexpr uint8_t  MESSAGE_MAX_LEN      = 80;      // ASCII only: the OLED font has no emoji
+constexpr uint32_t DRAWING_MS = 20000;  // how long a partner's drawing stays on screen
 constexpr uint32_t CELEBRATION_MS       = 10000;
 constexpr const char* FIRMWARE_VERSION    = "3.3.0";
 

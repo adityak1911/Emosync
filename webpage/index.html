@@ -192,6 +192,17 @@
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Both bots need Wi&#8209;Fi and the broker saved first. If the other bot is offline, the link completes when it next comes online. Stays linked until Settings &gt; Reset robot.</p>
     </div>
 
+    <div class="card hidden" id="drawSection">
+      <div class="step-label"><span class="step-num">5b</span> Scribble for your partner</div>
+      <p class="sub">Draw with your finger or mouse. It appears on the other bot's screen for 20 seconds.</p>
+      <canvas id="drawCanvas" width="64" height="32"
+        style="width:100%;max-width:384px;aspect-ratio:2/1;image-rendering:pixelated;background:#000;border-radius:8px;touch-action:none;display:block;"></canvas>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button id="drawClearBtn" class="secondary">Clear</button>
+        <button id="drawSendBtn">Send scribble</button>
+      </div>
+    </div>
+
     <div class="card hidden" id="messageSection">
       <div class="step-label"><span class="step-num">5</span> Secret message</div>
       <p class="sub" style="font-size:0.8rem;">Waits in the other bot's inbox, with a blinking envelope, until it is opened in Settings &gt; Messages.</p>
@@ -320,6 +331,7 @@
       try { info = JSON.parse(json); } catch { return; }
       const el = document.getElementById('pairStatus');
       if (!info.paired) { el.textContent = 'Not linked'; return; }
+      reveal('drawSection');
       el.textContent = 'emoBot' + info.peerId + (info.peerOnline ? ' ✅ online' : ' (offline)');
     }
 
@@ -481,6 +493,43 @@
         setStatus('Broker saved.');
       } catch (err) {
         setStatus('Broker save failed: ' + err.message);
+      }
+    });
+
+    // ---- Scribble: a 64x32 one-bit picture, 8 pixels per byte, sent as "draw:" + base64 (344 chars) ----
+    const drawCanvas = document.getElementById('drawCanvas');
+    const dctx = drawCanvas.getContext('2d', { willReadFrequently: true });
+    function clearDrawing() { dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 64, 32); }
+    clearDrawing();
+    let drawing = false, lastPt = null;
+    function drawPoint(e) {
+      const r = drawCanvas.getBoundingClientRect();
+      return { x: Math.floor((e.clientX - r.left) * 64 / r.width), y: Math.floor((e.clientY - r.top) * 32 / r.height) };
+    }
+    function drawTo(pt) {
+      dctx.fillStyle = '#fff';
+      const a = lastPt || pt;
+      const steps = Math.max(Math.abs(pt.x - a.x), Math.abs(pt.y - a.y), 1);
+      for (let i = 0; i <= steps; i++) {
+        dctx.fillRect(Math.round(a.x + (pt.x - a.x) * i / steps), Math.round(a.y + (pt.y - a.y) * i / steps), 1, 1);
+      }
+      lastPt = pt;
+    }
+    drawCanvas.addEventListener('pointerdown', e => { drawing = true; lastPt = null; drawCanvas.setPointerCapture(e.pointerId); drawTo(drawPoint(e)); });
+    drawCanvas.addEventListener('pointermove', e => { if (drawing) drawTo(drawPoint(e)); });
+    for (const t of ['pointerup', 'pointercancel']) drawCanvas.addEventListener(t, () => { drawing = false; lastPt = null; });
+    document.getElementById('drawClearBtn').addEventListener('click', clearDrawing);
+    document.getElementById('drawSendBtn').addEventListener('click', async () => {
+      const px = dctx.getImageData(0, 0, 64, 32).data;
+      const bytes = new Uint8Array(256);
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
+        if (px[(y * 64 + x) * 4] > 127) bytes[y * 8 + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+      try {
+        await chars.message.writeValueWithResponse(enc.encode('draw:' + btoa(String.fromCharCode(...bytes))));
+        setStatus('Scribble sent.');
+      } catch (err) {
+        setStatus('Scribble failed: ' + err.message);
       }
     });
 

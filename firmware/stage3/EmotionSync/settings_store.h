@@ -31,15 +31,55 @@ class SettingsStore {
     return pw;
   }
 
-  String ssid() { return prefs_.getString("ssid", ""); }
-  String wifiPassword() { return prefs_.getString("wifiPassword", ""); }
-  bool hasWifi() { return ssid().length() > 0; }
+  // Up to MAX_WIFI_NETWORKS networks, so the robot can be used wherever any
+  // one of them is in range (home, a phone hotspot, a second location...).
+  static constexpr uint8_t MAX_WIFI_NETWORKS = 5;
+
+  uint8_t wifiCount() { return prefs_.getUChar("wifiCount", 0); }
+  bool hasWifi() { return wifiCount() > 0; }
+  String wifiSsidAt(uint8_t i) { return prefs_.getString(ssidKey(i).c_str(), ""); }
+  String wifiPasswordAt(uint8_t i) { return prefs_.getString(passKey(i).c_str(), ""); }
 
   // Call only after Wi-Fi actually connects: a typo must never overwrite
-  // Wi-Fi that was working.
-  void setWifi(const String& ssid, const String& password) {
-    prefs_.putString("ssid", ssid);
-    prefs_.putString("wifiPassword", password);
+  // Wi-Fi that was working. Updates the password in place if this SSID is
+  // already saved; otherwise appends, dropping the oldest once full.
+  void addWifi(const String& ssid, const String& password) {
+    uint8_t count = wifiCount();
+    for (uint8_t i = 0; i < count; i++) {
+      if (wifiSsidAt(i) == ssid) {
+        prefs_.putString(passKey(i).c_str(), password);
+        return;
+      }
+    }
+    uint8_t slot = count;
+    if (count >= MAX_WIFI_NETWORKS) {
+      // Drop the oldest (index 0) and shift the rest down one.
+      for (uint8_t i = 1; i < count; i++) {
+        prefs_.putString(ssidKey(i - 1).c_str(), wifiSsidAt(i));
+        prefs_.putString(passKey(i - 1).c_str(), wifiPasswordAt(i));
+      }
+      slot = count - 1;
+    } else {
+      count++;
+    }
+    prefs_.putString(ssidKey(slot).c_str(), ssid);
+    prefs_.putString(passKey(slot).c_str(), password);
+    prefs_.putUChar("wifiCount", count);
+  }
+
+  void forgetWifi(const String& ssid) {
+    uint8_t count = wifiCount();
+    for (uint8_t i = 0; i < count; i++) {
+      if (wifiSsidAt(i) != ssid) continue;
+      for (uint8_t k = i + 1; k < count; k++) {
+        prefs_.putString(ssidKey(k - 1).c_str(), wifiSsidAt(k));
+        prefs_.putString(passKey(k - 1).c_str(), wifiPasswordAt(k));
+      }
+      prefs_.remove(ssidKey(count - 1).c_str());
+      prefs_.remove(passKey(count - 1).c_str());
+      prefs_.putUChar("wifiCount", count - 1);
+      return;
+    }
   }
 
   // The other robot this one is linked to, if any (stage 5, not built yet).
@@ -55,6 +95,9 @@ class SettingsStore {
   }
 
  private:
+  static String ssidKey(uint8_t i) { return "ssid" + String(i); }
+  static String passKey(uint8_t i) { return "pass" + String(i); }
+
   static String generatePassword() {
     static const char pool[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
     String pw;

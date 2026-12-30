@@ -161,7 +161,8 @@ void setup() {
   face.begin();
   ble.begin(settings, wifi, ota);
 
-  if (settings.hasWifi()) wifi.connect(settings.ssid(), settings.wifiPassword());
+  wifi.begin(settings);
+  wifi.connectFromSaved();
 
   Serial.println("[HELP] Type 0-9 for one expression, t for a tour, b for a blink");
   Serial.printf("[HELP] Bluetooth is always on: look for \"emoBot%lu\" and enter the passkey shown here\n",

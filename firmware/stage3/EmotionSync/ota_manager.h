@@ -86,13 +86,20 @@ class OtaManager {
 
   // Parses {"version":"...","url":"...","sha256":"..."} and starts the
   // download+install in a background task. status() reports progress.
+  // Refuses anything that is not strictly newer than what is already
+  // running, so the same (or an older) manifest can never downgrade it.
   bool apply(const String& manifestJson) {
     if (busy_) return false;
     String url = extractField(manifestJson, "url");
     String sha256 = extractField(manifestJson, "sha256");
     version_ = extractField(manifestJson, "version");
-    if (url.length() == 0 || sha256.length() != 64) {
+    if (url.length() == 0 || sha256.length() != 64 || version_.length() == 0) {
       status_ = "failed: bad manifest";
+      return false;
+    }
+    if (compareVersions(version_, FIRMWARE_VERSION) <= 0) {
+      status_ = "already on " + String(FIRMWARE_VERSION) + " (" + version_ + " is not newer)";
+      Serial.printf("[OTA] Refused: %s\n", status_.c_str());
       return false;
     }
     url_ = url;
@@ -205,6 +212,23 @@ class OtaManager {
     busy_ = false;
     delay(500);
     ESP.restart();
+  }
+
+  // Compares two "major.minor.patch" strings numerically (not as text, so
+  // "3.9.0" correctly counts as older than "3.10.0"). Returns <0, 0 or >0.
+  static int compareVersions(const String& a, const String& b) {
+    int ai = 0, bi = 0;
+    while (true) {
+      int an = 0, bn = 0;
+      while (ai < (int)a.length() && a[ai] != '.' && a[ai] != '-') { an = an * 10 + (a[ai] - '0'); ai++; }
+      while (bi < (int)b.length() && b[bi] != '.' && b[bi] != '-') { bn = bn * 10 + (b[bi] - '0'); bi++; }
+      if (an != bn) return an - bn;
+      const bool aDone = ai >= (int)a.length() || a[ai] == '-';
+      const bool bDone = bi >= (int)b.length() || b[bi] == '-';
+      if (aDone || bDone) return aDone == bDone ? 0 : (aDone ? -1 : 1);
+      ai++;  // skip the '.'
+      bi++;
+    }
   }
 
   // Falls back to the OTA app slot that is not currently running, if it

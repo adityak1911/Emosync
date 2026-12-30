@@ -139,7 +139,7 @@
       <div class="step-label"><span class="step-num">•</span> Device</div>
       <div class="fw-row"><span>Bot ID</span><strong id="infoRobotId">--</strong></div>
       <div class="fw-row"><span>Bot password</span><strong id="infoBotPassword">--</strong></div>
-      <div class="fw-row"><span>Saved Wi‑Fi</span><strong id="infoSsid">--</strong></div>
+      <div class="fw-row"><span>Connected to</span><strong id="infoSsid">--</strong></div>
       <div class="fw-row"><span>Wi‑Fi status</span><strong id="infoConnected">--</strong></div>
       <div class="fw-row"><span>IP address</span><strong id="infoIp">--</strong></div>
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Share this ID and password with whoever is linking their emoBot to yours.</p>
@@ -147,15 +147,19 @@
 
     <div class="card hidden" id="wifiSection">
       <div class="step-label"><span class="step-num">2</span> Wi‑Fi</div>
-      <label>Nearby networks</label>
-      <button id="scanBtn" class="secondary">Scan for networks</button>
+
+      <label>Saved networks (tries each until one is in range)</label>
+      <div class="net-list" id="savedList"></div>
+
+      <label style="margin-top:16px;">Add a network</label>
+      <button id="scanBtn" class="secondary">Scan for nearby networks</button>
       <div class="net-list" id="networkList"></div>
 
       <label>Network name (SSID)</label>
       <input id="ssid" placeholder="Type or pick above">
       <label>Password</label>
       <input id="password" type="password" placeholder="Wi-Fi password">
-      <button id="saveWifiBtn">Save and connect</button>
+      <button id="saveWifiBtn">Add and connect</button>
     </div>
 
     <div class="card hidden" id="otaSection">
@@ -205,9 +209,28 @@
       let info;
       try { info = JSON.parse(json); } catch { return; }
       document.getElementById('infoRobotId').textContent = info.robotId ? ('emoBot' + info.robotId) : '--';
-      document.getElementById('infoSsid').textContent = info.ssid || '(none saved)';
+      document.getElementById('infoSsid').textContent = info.ssid || '(none yet)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
+
+      const list = document.getElementById('savedList');
+      list.innerHTML = '';
+      const saved = info.saved || [];
+      if (!saved.length) {
+        list.innerHTML = '<div class="fw-row"><span>No networks saved yet</span></div>';
+      }
+      saved.forEach((net, i) => {
+        const row = document.createElement('div');
+        row.className = 'fw-row';
+        row.style.animationDelay = (i * 0.04) + 's';
+        row.innerHTML = '<span>' + (net.ssid === info.ssid ? '📶 ' : '') + escapeHtml(net.ssid) +
+          '</span><strong>' + escapeHtml(net.password) + '</strong>';
+        list.appendChild(row);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
     if (!navigator.bluetooth) {

@@ -102,7 +102,7 @@ class BleManager {
     // must never overwrite Wi-Fi that was already working.
     if (pendingSave_ && wifi_->isConnected()) {
       pendingSave_ = false;
-      settings_->setWifi(pendingSsid_, pendingPassword_);
+      settings_->addWifi(pendingSsid_, pendingPassword_);
       Serial.println("[WIFI] Credentials saved (connection confirmed)");
     }
 
@@ -149,15 +149,26 @@ class BleManager {
     }
   }
 
-  // {"ssid":"saved SSID","connected":true/false,"ip":"...","robotId":"123456"}
+  // {"ssid":"the one currently connecting/connected","connected":true/false,
+  //  "ip":"...","robotId":"123456",
+  //  "saved":[{"ssid":"...","password":"..."}, ...]}
+  // Passwords are only ever sent over this encrypted, passkey-paired link,
+  // to the page that already proved it holds the bot's own password.
   String wifiInfoJson() {
     String ip = wifi_->isConnected() ? WiFi.localIP().toString() : "";
     String json = "{";
-    json += "\"ssid\":\"" + jsonEscape(settings_->ssid()) + "\",";
+    json += "\"ssid\":\"" + jsonEscape(wifi_->ssid()) + "\",";
     json += "\"connected\":" + String(wifi_->isConnected() ? "true" : "false") + ",";
     json += "\"ip\":\"" + ip + "\",";
-    json += "\"robotId\":\"" + String(settings_->robotId()) + "\"";
-    json += "}";
+    json += "\"robotId\":\"" + String(settings_->robotId()) + "\",";
+    json += "\"saved\":[";
+    const uint8_t count = settings_->wifiCount();
+    for (uint8_t i = 0; i < count; i++) {
+      if (i) json += ",";
+      json += "{\"ssid\":\"" + jsonEscape(settings_->wifiSsidAt(i)) + "\",";
+      json += "\"password\":\"" + jsonEscape(settings_->wifiPasswordAt(i)) + "\"}";
+    }
+    json += "]}";
     return json;
   }
 
@@ -222,16 +233,21 @@ class BleManager {
   void handleRead(Field field, NimBLECharacteristic* c) {
     switch (field) {
       case Field::Scan:
+        Serial.printf("[BLE] Scan read (cached %u bytes)%s\n", lastScanJson_.length(),
+                      scanPending_ ? ", scan already in progress" : "");
         if (!scanPending_) {
           scanPending_ = true;
-          WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/false);
+          const bool started = WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/false);
+          Serial.printf("[BLE] Scan started: %s\n", started ? "ok" : "FAILED to start");
         }
         c->setValue(std::string(lastScanJson_.c_str()));
         break;
       case Field::WifiInfo:
+        Serial.println("[BLE] Wi-Fi info read");
         c->setValue(std::string(wifiInfoJson().c_str()));
         break;
       case Field::BotPassword:
+        Serial.println("[BLE] Bot password read");
         c->setValue(std::string(settings_->password().c_str()));
         break;
       default: break;
@@ -244,18 +260,31 @@ class BleManager {
     switch (field) {
       case Field::Password:
         pendingPassword_ = value;
+        Serial.println("[BLE] Wi-Fi password written");
         break;
       case Field::Ssid:
         // Written last by the webpage: this is what actually starts the
         // connection attempt. Saved to NVS only once it is confirmed
         // working, in update().
+        Serial.printf("[BLE] SSID written: %s\n", value.c_str());
         pendingSsid_ = value;
         pendingSave_ = true;
         wifi_->connect(pendingSsid_, pendingPassword_);
         break;
-      case Field::Update:
+      case Field::Update: {
+        Serial.printf("[BLE] Update command written: %s\n", value.c_str());
         ota_->apply(value);
+        // Push the result (accepted or refused) right away, rather than
+        // waiting for update()'s normal poll, so the page isn't left
+        // showing "Sent..." when the robot has already declined it.
+        String status = ota_->status();
+        if (status != lastStatusSent_) {
+          lastStatusSent_ = status;
+          statusChar_->setValue(std::string(status.c_str()));
+          statusChar_->notify();
+        }
         break;
+      }
       default: break;
     }
   }

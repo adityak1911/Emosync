@@ -3,6 +3,10 @@
 // Never calls delay() or WiFi.waitForConnectResult(): update() is polled
 // from loop() and returns at once every time, so the face and touch never
 // freeze while Wi-Fi comes up or drops.
+//
+// Cycles through every saved network (settings_store.h) in turn, so the
+// robot keeps trying until one of them is actually in range, instead of
+// only ever retrying the single network it was last told about.
 #pragma once
 #include <WiFi.h>
 #include "config.h"
@@ -12,8 +16,11 @@ enum class WifiState : uint8_t { Idle, Connecting, Connected, Failed };
 
 class WifiManager {
  public:
-  // Starts (or restarts) a connection attempt with new credentials. Safe to
-  // call at any time, including mid-attempt.
+  void begin(SettingsStore& settings) { settings_ = &settings; }
+
+  // Tries one specific network right away (used when the phone has just
+  // added or edited one over BLE). Falls back to cycling the saved list if
+  // this particular attempt does not work out.
   void connect(const String& ssid, const String& password) {
     ssid_ = ssid;
     password_ = password;
@@ -23,6 +30,19 @@ class WifiManager {
     state_ = WifiState::Connecting;
     attemptStart_ = millis();
     Serial.printf("[WIFI] Connecting to %s\n", ssid_.c_str());
+  }
+
+  // Starts (or resumes) trying the saved networks in turn. Safe to call
+  // with nothing saved yet; it then just stays Idle.
+  void connectFromSaved() {
+    const uint8_t count = settings_->wifiCount();
+    Serial.printf("[WIFI] %u saved network(s)\n", count);
+    if (!count) {
+      state_ = WifiState::Idle;
+      return;
+    }
+    tryIndex_ = 0;
+    connect(settings_->wifiSsidAt(0), settings_->wifiPasswordAt(0));
   }
 
   // Call on every loop() pass.
@@ -45,19 +65,24 @@ class WifiManager {
       state_ = WifiState::Failed;
       lastAttempt_ = now;
       Serial.println("[WIFI] Lost connection");
-    } else if (state_ == WifiState::Failed && ssid_.length() &&
-               now - lastAttempt_ >= WIFI_RETRY_MS) {
-      connect(ssid_, password_);
+    } else if (state_ == WifiState::Failed && now - lastAttempt_ >= WIFI_RETRY_MS) {
+      const uint8_t count = settings_->wifiCount();
+      if (!count) { state_ = WifiState::Idle; return; }
+      tryIndex_ = (tryIndex_ + 1) % count;
+      connect(settings_->wifiSsidAt(tryIndex_), settings_->wifiPasswordAt(tryIndex_));
     }
   }
 
   WifiState state() const { return state_; }
   bool isConnected() const { return state_ == WifiState::Connected; }
+  String ssid() const { return ssid_; }
 
  private:
+  SettingsStore* settings_ = nullptr;
   WifiState state_ = WifiState::Idle;
   String ssid_;
   String password_;
+  uint8_t tryIndex_ = 0;
   uint32_t attemptStart_ = 0;
   uint32_t lastAttempt_ = 0;
 };

@@ -139,7 +139,7 @@
       <div class="step-label"><span class="step-num">•</span> Device</div>
       <div class="fw-row"><span>Bot ID</span><strong id="infoRobotId">--</strong></div>
       <div class="fw-row"><span>Bot password</span><strong id="infoBotPassword">--</strong></div>
-      <div class="fw-row"><span>Saved Wi‑Fi</span><strong id="infoSsid">--</strong></div>
+      <div class="fw-row"><span>Connected to</span><strong id="infoSsid">--</strong></div>
       <div class="fw-row"><span>Wi‑Fi status</span><strong id="infoConnected">--</strong></div>
       <div class="fw-row"><span>IP address</span><strong id="infoIp">--</strong></div>
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Share this ID and password with whoever is linking their emoBot to yours.</p>
@@ -147,19 +147,68 @@
 
     <div class="card hidden" id="wifiSection">
       <div class="step-label"><span class="step-num">2</span> Wi‑Fi</div>
-      <label>Nearby networks</label>
-      <button id="scanBtn" class="secondary">Scan for networks</button>
+
+      <label>Saved networks (tries each until one is in range)</label>
+      <div class="net-list" id="savedList"></div>
+
+      <label style="margin-top:16px;">Add a network</label>
+      <button id="scanBtn" class="secondary">Scan for nearby networks</button>
       <div class="net-list" id="networkList"></div>
 
       <label>Network name (SSID)</label>
       <input id="ssid" placeholder="Type or pick above">
       <label>Password</label>
       <input id="password" type="password" placeholder="Wi-Fi password">
-      <button id="saveWifiBtn">Save and connect</button>
+      <button id="saveWifiBtn">Add and connect</button>
+    </div>
+
+    <div class="card hidden" id="brokerSection">
+      <div class="step-label"><span class="step-num">3</span> MQTT broker</div>
+      <p class="sub" style="font-size:0.8rem;">One-time setup, same for both of your bots. Only needed to link two bots together.</p>
+      <label>Host</label>
+      <input id="brokerHost" placeholder="xxxx.lmq.cloudamqp.com">
+      <label>Port (8883 for TLS)</label>
+      <input id="brokerPort" value="8883">
+      <label>Username</label>
+      <input id="brokerUser">
+      <label>Password</label>
+      <input id="brokerPass" type="password">
+      <button id="saveBrokerBtn" class="secondary">Save broker</button>
+    </div>
+
+    <div class="card hidden" id="pairSection">
+      <div class="step-label"><span class="step-num">4</span> Link to another bot</div>
+      <div class="fw-row"><span>Linked to</span><strong id="pairStatus">Not linked</strong></div>
+      <label>Other bot's ID</label>
+      <input id="peerId" placeholder="e.g. 304821">
+      <label>Other bot's password</label>
+      <input id="peerPassword" placeholder="shown on their Device panel above">
+      <button id="linkBtn">Link</button>
+      <p class="sub" style="margin-top:10px;font-size:0.76rem;">Stays linked across reboots until Settings &gt; Reset robot on either bot.</p>
+    </div>
+
+    <div class="card hidden" id="messageSection">
+      <div class="step-label"><span class="step-num">5</span> Secret message</div>
+      <p class="sub" style="font-size:0.8rem;">Waits in the other bot's inbox, with a blinking envelope, until it is opened in Settings &gt; Messages.</p>
+      <label>Message (up to 80 characters, no emoji)</label>
+      <input id="messageText" maxlength="80" placeholder="Thinking of you">
+      <button id="sendMessageBtn">Send to the other bot</button>
+    </div>
+
+    <div class="card hidden" id="specialSection">
+      <div class="step-label"><span class="step-num">6</span> Special days</div>
+      <p class="sub" style="font-size:0.8rem;">This bot celebrates on the day, with a reminder the day before. The clock comes from Wi&#8209;Fi.</p>
+      <label>Name (shown in the celebration)</label>
+      <input id="specialName" maxlength="16" placeholder="e.g. Aditya">
+      <label>Birthday</label>
+      <input id="birthday" type="date">
+      <label>Anniversary</label>
+      <input id="anniversary" type="date">
+      <button id="saveSpecialBtn">Save special days</button>
     </div>
 
     <div class="card hidden" id="otaSection">
-      <div class="step-label"><span class="step-num">3</span> Firmware</div>
+      <div class="step-label"><span class="step-num">7</span> Firmware</div>
       <div class="fw-row"><span>Current version</span><strong id="fwVersion">--</strong></div>
       <button id="checkUpdateBtn" class="secondary">Check for update</button>
     </div>
@@ -177,6 +226,11 @@
     const CHAR_UPDATE        = '7e1a0008-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {version,url,sha256}
     const CHAR_WIFI_INFO     = '7e1a0009-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/notify, JSON {ssid,connected,ip,robotId}
     const CHAR_BOT_PASSWORD  = '7e1a000a-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read, this bot's own password
+    const CHAR_BROKER        = '7e1a000b-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {host,port,user,pass}
+    const CHAR_PAIR          = '7e1a000c-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {id,password}
+    const CHAR_PAIR_INFO     = '7e1a000d-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/notify, JSON {paired,peerId,peerOnline}
+    const CHAR_MESSAGE       = '7e1a000e-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, plain text for the partner's inbox
+    const CHAR_SPECIAL       = '7e1a000f-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/write, JSON {birthday,anniversary,name,tz}
 
     const statusDot  = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
@@ -205,9 +259,46 @@
       let info;
       try { info = JSON.parse(json); } catch { return; }
       document.getElementById('infoRobotId').textContent = info.robotId ? ('emoBot' + info.robotId) : '--';
-      document.getElementById('infoSsid').textContent = info.ssid || '(none saved)';
+      document.getElementById('infoSsid').textContent = info.ssid || '(none yet)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
+
+      const list = document.getElementById('savedList');
+      list.innerHTML = '';
+      const saved = info.saved || [];
+      if (!saved.length) {
+        list.innerHTML = '<div class="fw-row"><span>No networks saved yet</span></div>';
+      }
+      saved.forEach((net, i) => {
+        const row = document.createElement('div');
+        row.className = 'fw-row';
+        row.style.animationDelay = (i * 0.04) + 's';
+        row.innerHTML = '<span>' + (net.ssid === info.ssid ? '📶 ' : '') + escapeHtml(net.ssid) +
+          '</span><strong>' + escapeHtml(net.password) + '</strong>';
+        list.appendChild(row);
+      });
+    }
+
+    function renderPairInfo(json) {
+      let info;
+      try { info = JSON.parse(json); } catch { return; }
+      const el = document.getElementById('pairStatus');
+      if (!info.paired) { el.textContent = 'Not linked'; return; }
+      el.textContent = 'emoBot' + info.peerId + (info.peerOnline ? ' ✅ online' : ' (offline)');
+    }
+
+    // The robot stores month and day only; the page shows them in the current year.
+    function renderSpecial(json) {
+      let info;
+      try { info = JSON.parse(json); } catch { return; }
+      const year = new Date().getFullYear();
+      document.getElementById('specialName').value = info.name || '';
+      document.getElementById('birthday').value = info.birthday ? year + '-' + info.birthday : '';
+      document.getElementById('anniversary').value = info.anniversary ? year + '-' + info.anniversary : '';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
     if (!navigator.bluetooth) {
@@ -234,6 +325,11 @@
         chars.update  = await service.getCharacteristic(CHAR_UPDATE);
         chars.wifiInfo = await service.getCharacteristic(CHAR_WIFI_INFO);
         chars.botPassword = await service.getCharacteristic(CHAR_BOT_PASSWORD);
+        chars.broker = await service.getCharacteristic(CHAR_BROKER);
+        chars.pair = await service.getCharacteristic(CHAR_PAIR);
+        chars.pairInfo = await service.getCharacteristic(CHAR_PAIR_INFO);
+        chars.message = await service.getCharacteristic(CHAR_MESSAGE);
+        chars.special = await service.getCharacteristic(CHAR_SPECIAL);
 
         setStatus('Enter the passkey shown on the robot\u2019s screen if your phone asks for one…');
 
@@ -254,9 +350,20 @@
         const botPw = await chars.botPassword.readValue();
         document.getElementById('infoBotPassword').textContent = dec.decode(botPw);
 
+        await chars.pairInfo.startNotifications();
+        chars.pairInfo.addEventListener('characteristicvaluechanged', (e) => {
+          renderPairInfo(dec.decode(e.target.value));
+        });
+        renderPairInfo(dec.decode(await chars.pairInfo.readValue()));
+
         reveal('deviceSection');
         reveal('wifiSection');
+        reveal('brokerSection');
+        reveal('pairSection');
+        reveal('messageSection');
+        reveal('specialSection');
         reveal('otaSection');
+        renderSpecial(dec.decode(await chars.special.readValue()));
         setStatus('Connected.');
       } catch (err) {
         setStatus('Connect failed: ' + err.message);
@@ -292,6 +399,68 @@
         await chars.pass.writeValueWithResponse(enc.encode(password));
         await chars.ssid.writeValueWithResponse(enc.encode(ssid)); // write SSID last: it starts the connection attempt
         setStatus('Sent. Watching for the robot to connect…');
+      } catch (err) {
+        setStatus('Save failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('saveBrokerBtn').addEventListener('click', async () => {
+      const host = document.getElementById('brokerHost').value.trim();
+      const port = parseInt(document.getElementById('brokerPort').value, 10) || 8883;
+      const user = document.getElementById('brokerUser').value.trim();
+      const pass = document.getElementById('brokerPass').value;
+      if (!host) { setStatus('Enter the broker host first.'); return; }
+      try {
+        const payload = JSON.stringify({ host, port, user, pass });
+        await chars.broker.writeValueWithResponse(enc.encode(payload));
+        setStatus('Broker saved.');
+      } catch (err) {
+        setStatus('Broker save failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('linkBtn').addEventListener('click', async () => {
+      const id = parseInt(document.getElementById('peerId').value, 10);
+      const password = document.getElementById('peerPassword').value.trim();
+      if (!id || !password) { setStatus('Enter the other bot\u2019s ID and password first.'); return; }
+      try {
+        const payload = JSON.stringify({ id, password });
+        await chars.pair.writeValueWithResponse(enc.encode(payload));
+        setStatus('Link sent. It takes effect once both bots are online.');
+        renderPairInfo(dec.decode(await chars.pairInfo.readValue()));
+      } catch (err) {
+        setStatus('Link failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('sendMessageBtn').addEventListener('click', async () => {
+      const box = document.getElementById('messageText');
+      // The robot's screen font is plain ASCII; quotes and backslashes are dropped on the robot too.
+      const text = box.value.replace(/[^\x20-\x7e]/g, '?').replace(/["\\]/g, '').trim();
+      if (!text) { setStatus('Type a message first.'); return; }
+      if (document.getElementById('pairStatus').textContent === 'Not linked') {
+        setStatus('Link the two bots first (step 4).'); return;
+      }
+      try {
+        await chars.message.writeValueWithResponse(enc.encode(text.slice(0, 80)));
+        box.value = '';
+        setStatus('Message sent. It waits in the other bot\u2019s inbox.');
+      } catch (err) {
+        setStatus('Send failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('saveSpecialBtn').addEventListener('click', async () => {
+      const md = (id) => document.getElementById(id).value.slice(5); // 'YYYY-MM-DD' to 'MM-DD'
+      const payload = JSON.stringify({
+        birthday: md('birthday'),
+        anniversary: md('anniversary'),
+        name: document.getElementById('specialName').value.replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '').trim(),
+        tz: String(-new Date().getTimezoneOffset()),   // minutes east of UTC
+      });
+      try {
+        await chars.special.writeValueWithResponse(enc.encode(payload));
+        setStatus('Special days saved.');
       } catch (err) {
         setStatus('Save failed: ' + err.message);
       }

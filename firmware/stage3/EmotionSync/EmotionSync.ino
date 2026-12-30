@@ -314,28 +314,11 @@ void drawTouchDot(Adafruit_GFX& canvas) {
   canvas.fillCircle(OLED_WIDTH / 2, 3, 2, SH110X_WHITE);
 }
 
-// A bottom bar that fills while the finger is held toward the Settings
-// threshold, so it is clear the hold is still counting after the face
-// reaction ends.
-void drawHoldProgress(Adafruit_GFX& canvas) {
-  const uint32_t held = input.heldMs();
-  if (held < TOUCH_HOLD_BAR_START_MS || held >= TOUCH_MENU_MS) return;
-  const int16_t barW = OLED_WIDTH - 8;
-  const int16_t fill = int16_t(uint64_t(barW) * held / TOUCH_MENU_MS);
-  canvas.fillRect(0, OLED_HEIGHT - 12, OLED_WIDTH, 12, SH110X_BLACK);
-  canvas.drawRect(4, OLED_HEIGHT - 8, barW, 6, SH110X_WHITE);
-  canvas.fillRect(4, OLED_HEIGHT - 8, fill, 6, SH110X_WHITE);
-  canvas.setTextSize(1);
-  canvas.setTextColor(SH110X_WHITE);
-  canvas.setCursor(4, OLED_HEIGHT - 18);
-  canvas.print(menu.isOpen() ? "Keep holding: close" : "Keep holding: Settings");
-}
-
 void handleTouch() {
   static const FaceAnimation::Step shortReaction[] = {
       {Emotion::Surprised, 500}, {Emotion::Happy, 3000}};
   static const FaceAnimation::Step longReaction[] = {
-      {Emotion::Love, 4000}, {Emotion::Happy, 1500}};
+      {Emotion::Cuddle, 4500}, {Emotion::Happy, 1500}};
 
   const TouchEvent event = input.update();
   if (event == TouchEvent::Pressed) {
@@ -371,9 +354,11 @@ void handleTouch() {
       }
       break;
     case TouchEvent::LongTouch:
-      if (!menu.isOpen()) {
+      if (menu.isOpen()) {
+        menu.longSelect(settings);  // long touch = select inside Settings
+      } else {
         pendingLoveTaps = 0;
-        Serial.println("[TOUCH] Long touch: love, then happy");
+        Serial.println("[TOUCH] Long touch: cuddle, then happy");
         face.playReaction(longReaction, 2);
         if (paired()) {
           mqtt.sendEvent("love:hug");
@@ -381,13 +366,29 @@ void handleTouch() {
         }
       }
       break;
-    case TouchEvent::MenuHold:
-      menu.toggle();
-      Serial.println(menu.isOpen() ? "[TOUCH] Menu hold: Settings open"
-                                    : "[TOUCH] Menu hold: Settings closed");
-      break;
     default:
       break;
+  }
+}
+
+// A push button between PIN_MENU_BUTTON and 3V3 opens Settings, and closes it again.
+void handleMenuButton() {
+  static bool lastRaw = false, stable = false;
+  static uint32_t changedAt = 0;
+  const bool raw = digitalRead(PIN_MENU_BUTTON) == HIGH;
+  const uint32_t now = millis();
+  if (raw != lastRaw) {
+    lastRaw = raw;
+    changedAt = now;
+  }
+  if (raw != stable && now - changedAt >= MENU_BUTTON_DEBOUNCE_MS) {
+    stable = raw;
+    if (stable && !ota.isBusy()) {  // act on the press
+      wakeUp();
+      overlays.clearAll();
+      menu.toggle();
+      Serial.println(menu.isOpen() ? "[BUTTON] Settings open" : "[BUTTON] Settings closed");
+    }
   }
 }
 
@@ -572,6 +573,7 @@ void setup() {
   // The LED starts first, so that it shows power even if something else fails.
   if (!led.begin()) Serial.println("[LED] PWM setup failed");
   input.begin();
+  pinMode(PIN_MENU_BUTTON, INPUT_PULLDOWN);
   display.begin();
   face.begin();
   inbox.begin(settings);
@@ -593,6 +595,7 @@ void loop() {
 
   led.update();
   handleTouch();
+  handleMenuButton();
   menu.update(settings);
   special.update(wifi.isConnected());
   handleSpecialDays();
@@ -627,7 +630,6 @@ void loop() {
       if (overlays.captionActive() && !menu.isOpen()) overlays.drawCaption(display.canvas());
       if (!menu.isOpen() && !overlays.fullActive()) drawEnvelope(display.canvas());
       drawTouchDot(display.canvas());
-      drawHoldProgress(display.canvas());
     }
     display.endFrame();
   }

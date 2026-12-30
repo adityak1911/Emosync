@@ -1,7 +1,7 @@
 // settings_menu.h - the on-device Settings menu (item 5-6 of the feature
 // list): opened/closed by a long touch hold (EmotionSync.ino sends that as
 // MenuHold), navigated by tap count while held open:
-//   1 tap  = move down     2 taps = move up     3+ taps = select/toggle
+//   1 tap  = move down     2 taps = move up     long touch = select
 // A small arrow marks the selected item. Destructive actions (forgetting
 // Wi-Fi, resetting the robot) go through a one-step Yes/Cancel confirm
 // screen first, so a stray triple-tap can't trigger them by accident.
@@ -48,7 +48,13 @@ class SettingsMenu {
     if (int32_t(millis() - tapGroupDeadline_) < 0) return;
     const uint8_t taps = pendingTaps_;
     pendingTaps_ = 0;
-    resolve(taps, settings);
+    resolve(taps, settings, false);
+  }
+
+  // Call on a long touch while open: selects the highlighted item (or deletes the open message).
+  void longSelect(SettingsStore& settings) {
+    pendingTaps_ = 0;
+    resolve(3, settings, true);
   }
 
   // A command for the main sketch ("mood:sad", "dance", "goodnight"), or ""
@@ -93,7 +99,8 @@ class SettingsMenu {
   static constexpr const char* kMoodNames[kMoodItems - 1] = {
       "happy", "sad", "sleepy", "busy", "excited"};
 
-  void resolve(uint8_t taps, SettingsStore& settings) {
+  void resolve(uint8_t taps, SettingsStore& settings, bool isLong) {
+    if (!isLong && taps > 2) return;  // only a long touch selects
     if (screen_ == Screen::Message) {
       resolveMessage(taps);
       return;
@@ -201,7 +208,7 @@ class SettingsMenu {
   void drawMessage(Adafruit_GFX& canvas) const {
     if (!inbox_ || view_ >= inbox_->count()) return;
     canvas.setCursor(4, 13);
-    canvas.printf("%u/%u  1:next 3:del", view_ + 1, inbox_->count());
+    canvas.printf("%u/%u 1:next 2:prev", view_ + 1, inbox_->count());
     const String& text = inbox_->at(view_);
     for (uint8_t line = 0; line < 4; line++) {
       const size_t from = size_t(line) * 20;

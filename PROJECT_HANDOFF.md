@@ -164,3 +164,22 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 **Phase 2 is done** (see section 2). `TOUCH_MENU_MS` is now 5000 and `TOUCH_HOLD_GRACE_MS` was shown by `[TOUCH-DBG]` logs to be unnecessary (no dropouts seen); the debug logging and grace window are still in `input_manager.h` and can be removed. The robot is on **COM6** now (was COM4); `flash-robot.ps1` auto-detects the port.
 
 **Next: Phase 3.** Get the user's CloudAMQP/LavinMQ hostname (never the password: it goes in over BLE/webpage), check `mqtt_manager.h`'s TLS root CA matches that broker, then test pairing with a second robot or a PC script standing in for one.
+
+
+## 12. Current state (2026-12-31) - supersedes the stale parts of sections 2, 4, 11
+
+**Working on real hardware:** two robots linked over the internet through a CloudAMQP (LavinMQ) broker, each on its own Wi-Fi. Robot 1 (OLED, id 398819, COM6) and robot 2 (headless test board, no OLED or touch pad, id 670836, COM3). Same firmware on both. Pairing survives reboots.
+
+**Setup flow (webpage over Web Bluetooth, hosted on GitHub Pages):** connect to the bot, pick a scanned Wi-Fi and type its password, fill the MQTT broker card (host, port 8883, username in the form `vhost:username`, password; the page can remember it in the browser's own storage), copy each bot's *connection code* (`id-password`) and paste the other bot's code into the Link card. A browser cannot read the phone's current SSID, so the robot scans and you pick.
+
+**Controls:** tap(s) react; 3 taps (unpaired) cycle emotions; paired: 1/2/3 taps send heart/miss/kiss, 4+ cycle emotion; long touch (0.8 s) shows the Cuddle face and sends a hug. A push button between **GPIO14 and 3V3** opens/closes Settings; inside, 1 tap = down, 2 taps = up, long touch = select (delete in the message viewer). Idle 120 s = sleepy face.
+
+**Features:** love codes, heartbeat LED (partner online/offline), Together Mode, mood sharing, dance, goodnight, secret-message inbox, special days (needs Wi-Fi clock), and scribbles (64x32 one-bit drawing from the webpage, sent as `draw:` + base64 over the BLE message characteristic, shown at 2x for 20 s on the partner).
+
+**Gotchas found this session:**
+- MQTT TLS needed (a) waiting for NTP before connecting (cert dates are checked) and (b) connecting the secure socket to the broker's IPv4 address; letting the library resolve it picked an IPv6 address that phone hotspots black-hole. LavinMQ wants the username as `vhost:username`.
+- Headless boards confirm their OTA boot after 30 s (no OLED to wait for).
+- Serial test hooks: `!<event>` pretends the partner sent it; `><event>` really sends it to the partner (e.g. `>love:heart`, `>draw:<344 base64 chars>`); `@dates MM-DD MM-DD Name tz`, `@today YYYY-MM-DD`.
+- The broker password was pasted in a chat: rotate it in CloudAMQP, then re-enter it on each bot.
+
+**Not done:** the 3D-printed body; sound; confirming Together Mode and all OLED visuals by eye on both bots; Stage 5/6 ideas. `docs/feature-plan-and-message-protocol.md` is out of date versus the real design.

@@ -42,8 +42,6 @@ class InputManager {
         const uint32_t gap = lastReleaseAt_ ? now - lastReleaseAt_ : 0;
         const bool bridged = holdAnchor_ && gap <= TOUCH_HOLD_GRACE_MS;
         pressedAt_ = now;
-        Serial.printf("[TOUCH-DBG] t=%lu pressed, gap since last release %lu ms (%s)\n",
-                      (unsigned long)now, (unsigned long)gap, bridged ? "bridged" : "fresh hold");
         // Bridge a brief sensor dropout instead of restarting the hold
         // timer: see TOUCH_HOLD_GRACE_MS in config.h.
         if (!bridged) {
@@ -53,17 +51,8 @@ class InputManager {
         }
         return TouchEvent::Pressed;
       }
-      Serial.printf("[TOUCH-DBG] t=%lu released, segment %lu ms, total hold %lu ms (long %d, menu %d)\n",
-                    (unsigned long)now, (unsigned long)(now - pressedAt_),
-                    (unsigned long)(now - holdAnchor_), longSent_, menuSent_);
       lastReleaseAt_ = now;
       return longSent_ ? TouchEvent::None : TouchEvent::ShortTouch;
-    }
-
-    if (touched_ && now - lastDbgAt_ >= 1000) {
-      lastDbgAt_ = now;
-      Serial.printf("[TOUCH-DBG] t=%lu holding %lu ms\n", (unsigned long)now,
-                    (unsigned long)(now - holdAnchor_));
     }
     if (touched_ && !longSent_ && now - holdAnchor_ >= TOUCH_LONG_MS) {
       longSent_ = true;

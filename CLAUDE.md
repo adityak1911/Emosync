@@ -2,19 +2,17 @@
 
 A pair of cute, rechargeable ESP32 robots that show animated emotions, react to touch and sync over the internet. **Read `PROJECT_HANDOFF.md` first, especially its sections 2 and 11** - it has the full state and the one open bug blocking Phase 2. The full plan is in `docs/master-plan.md`. Message formats for stage 3 onwards are in `docs/feature-plan-and-message-protocol.md`, though Phase 3 (below) superseded its connection/security design - see `PROJECT_HANDOFF.md` section 8.
 
-## State on 2026-12-30
+## State on 2026-12-31
 
-- Stages 1-3 (hardware test, animated face, Wi-Fi/BLE/OTA) **all passed on the real ESP32** (COM4, CH9102 USB chip). OTA confirmed end to end (download, verify, flash, reboot, downgrade guard).
-- Phase 2 (a 10-second-hold Settings menu on the OLED) and Phase 3 (bot-to-bot MQTT linking) are both written and compile clean, flashed to the one real robot - **but unconfirmed**: the menu's 10-second hold doesn't reliably open it (open bug, see `PROJECT_HANDOFF.md` section 11), and Phase 3 has no broker configured yet and only one physical robot to test pairing with.
-- **The robot's USB connection dropped at the end of the last session** and reconnection wasn't confirmed - check that first.
-- Stages 4 to 6 (webpage for drawings/messages, sync and power, shared pet) are designed but not coded.
-- The 3D-printed body in `enclosure` is designed but not printed. It comes last.
+- Two robots (one with OLED on COM6, one headless test board on COM3) are **linked over the internet via the CloudAMQP broker, each on its own Wi-Fi**, and every feature works between them. **Read `PROJECT_HANDOFF.md` section 12 first**; it supersedes the older sections.
+- Settings opens with a push button on GPIO14 (to 3V3); long touch = cuddle face. Scribbles go from the setup webpage to the partner's OLED.
+- Not yet built: the 3D-printed body, sound. The broker password should be rotated (it was pasted in a chat).
 
 ## Next step
 
-1. Get the robot's USB connection back (see above), then debug the Settings-menu 10-second-hold bug using the `[TOUCH-DBG]` Serial logging already added to `input_manager.h` (`PROJECT_HANDOFF.md` section 11 has the full story).
-2. Once the user's CloudAMQP/LavinMQ broker is up, wire its hostname into `mqtt_manager.h`'s TLS root CA (currently borrows `ota_manager.h`'s, unverified for this broker) and test Phase 3 pairing - needs a second robot or a PC script standing in for one.
-3. Stage 4 (webpage drawings/messages) is next after Phase 2/3 are confirmed.
+1. Check Together Mode and the OLED visuals on both bots; rotate the broker password.
+2. Update `docs/feature-plan-and-message-protocol.md` to match the real design.
+3. Then the enclosure.
 
 This folder is already a Git repository, pushed to https://github.com/adityak1911/Emosync (public). `create-github-repo.cmd` already ran and does not need to run again.
 

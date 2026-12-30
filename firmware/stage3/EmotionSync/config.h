@@ -12,6 +12,8 @@ constexpr uint8_t PIN_OLED_SDA = 21;
 constexpr uint8_t PIN_OLED_SCL = 22;
 constexpr uint8_t PIN_TOUCH    = 27;
 constexpr uint8_t PIN_LED      = 26;
+constexpr uint8_t PIN_MENU_BUTTON = 14;  // push button between this pin and 3V3 (active high); opens/closes Settings
+constexpr uint32_t MENU_BUTTON_DEBOUNCE_MS = 20;
 // Reserved for later stages, not used yet:
 //   GPIO 25 = optional push button, GPIO 34 = battery sensing.
 

@@ -116,6 +116,7 @@ class FaceAnimation {
         {24, 28, 11, 0.00f, 0.00f, 0.00f, 1, 0,  0,  0,  6,  2,  0, 0},      // curious
         {22, 26, 10, 0.00f, 0.18f, 0.00f, 0, 0, 18, -5, 12, -1,  0, 2.0f},   // worried
         {28, 28, 13, 0.00f, 0.00f, 0.00f, 0, 1,  0,  0, 12,  7,  0, 0},      // love
+        {30, 16,  8, 0.00f, 0.00f, 0.95f, 0, 0,  0,  0, 13,  8,  0, 0},      // cuddle: eyes shut in contentment
     };
     const uint8_t index = uint8_t(emotion);
     return poses[index < EMOTION_COUNT ? index : 0];
@@ -238,6 +239,7 @@ class FaceAnimation {
     else if (shown_ == Emotion::Angry) x = 1.0f * sinf(t * 40.0f) * settle;
     else if (shown_ == Emotion::Sleepy) y = 1.5f * sinf(t * 1.5f) * settle;
     else if (shown_ == Emotion::Love) y = 1.0f * sinf(t * 5.0f) * settle;
+    else if (shown_ == Emotion::Cuddle) { x = 4.0f * sinf(t * 2.2f) * settle; y = 1.0f * sinf(t * 4.4f) * settle; }
   }
 
   float transitionProgress(uint32_t now) const {
@@ -322,6 +324,11 @@ class FaceAnimation {
       const int y = 42 + int(16 * t);
       gfx.fillCircle(108, y, 2, PIXEL_ON);
       gfx.drawFastVLine(108, y - 4, 3, PIXEL_ON);
+    } else if (shown_ == Emotion::Cuddle) {  // little hearts drift up from both sides
+      for (int i = 0; i < 3; i++) {
+        const float t = float((now + i * 700) % 2100) / 2100.0f;
+        drawHeart(gfx, (i % 2 ? 108 : 18) + (i == 2 ? 4 : 0), 52 - 40 * t, 2.0f + 2.0f * t, 1.0f);
+      }
     } else if (shown_ == Emotion::Worried) {
       const int y = 12 + int(6.0f * float(now % 1500) / 1500.0f);  // sweat drop
       gfx.fillCircle(114, y, 2, PIXEL_ON);

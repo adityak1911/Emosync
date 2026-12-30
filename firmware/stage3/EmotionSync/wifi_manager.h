@@ -73,6 +73,15 @@ class WifiManager {
     }
   }
 
+  // Drops the current connection and stops retrying (used after "Forget Wi-Fi").
+  void disconnectAndStop() {
+    WiFi.disconnect(true, true);
+    state_ = WifiState::Idle;
+    ssid_ = "";
+    password_ = "";
+    Serial.println("[WIFI] Disconnected, saved networks forgotten");
+  }
+
   WifiState state() const { return state_; }
   bool isConnected() const { return state_ == WifiState::Connected; }
   String ssid() const { return ssid_; }

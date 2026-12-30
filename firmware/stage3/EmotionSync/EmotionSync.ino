@@ -228,6 +228,9 @@ void handleMenuCommand() {
     snprintf(caption, sizeof(caption), "Mood: %s", m->name);
     overlays.showCaption(caption, 2500);
     mqtt.sendEvent(cmd);
+  } else if (cmd == "forgetwifi") {
+    wifi.disconnectAndStop();
+    overlays.showCaption("Wi-Fi forgotten", 3000);
   } else if (cmd == "dance") {
     startDance();
     mqtt.sendEvent("dance");

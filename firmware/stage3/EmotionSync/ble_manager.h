@@ -245,7 +245,9 @@ class BleManager {
 
   struct ServerCallbacks : public NimBLEServerCallbacks {
     BleManager* owner = nullptr;
-    void onConnect(NimBLEServer*, NimBLEConnInfo&) override {
+    void onConnect(NimBLEServer* server, NimBLEConnInfo& info) override {
+      // Ask for a short link timeout (4 s), so a powered-off robot is noticed by the phone quickly.
+      server->updateConnParams(info.getConnHandle(), 24, 48, 0, 400);
       owner->centralConnected_ = true;
       owner->authenticated_ = false;
       owner->lastStatusSent_ = "";

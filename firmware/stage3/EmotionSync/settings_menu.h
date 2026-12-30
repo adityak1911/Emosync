@@ -133,7 +133,10 @@ class SettingsMenu {
       return;
     }
     if (screen_ == Screen::Confirm) {
-      if (selected_ == 0 && pendingAction_ == Action::ForgetWifi) settings.forgetAllWifi();
+      if (selected_ == 0 && pendingAction_ == Action::ForgetWifi) {
+        settings.forgetAllWifi();
+        command_ = "forgetwifi";  // the main sketch also drops the live connection
+      }
       if (selected_ == 0 && pendingAction_ == Action::ResetRobot) {
         settings.resetAll();
         ESP.restart();

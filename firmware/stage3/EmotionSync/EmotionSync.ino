@@ -27,6 +27,9 @@
 #include "input_manager.h"
 #include "led_manager.h"
 #include "settings_menu.h"
+#include "overlays.h"
+#include "inbox.h"
+#include "special_days.h"
 
 #if ESP_ARDUINO_VERSION_MAJOR < 3
 #error "Please update 'esp32 by Espressif Systems' to 3.x or newer in Boards Manager."
@@ -44,6 +47,8 @@ FaceAnimation face;
 InputManager input;
 LedManager led;
 SettingsMenu menu;
+Inbox inbox;
+SpecialDays special;
 
 bool tourActive = false;
 uint8_t tourIndex = 0;
@@ -54,6 +59,25 @@ bool bootConfirmed = false;
 uint32_t touchDotUntil = 0;
 uint32_t lastActivityAt = 0;
 bool asleep = false;
+Overlays overlays;
+uint32_t danceUntil = 0;
+Emotion danceRestore = Emotion::Neutral;
+bool localTouched = false;
+bool peerTouched = false;
+uint32_t localTouchAt = 0;
+uint32_t peerTouchAt = 0;
+uint32_t togetherCooldownUntil = 0;
+uint8_t pendingLoveTaps = 0;
+uint32_t loveTapDeadline = 0;
+
+bool paired() { return settings.hasPairedBot(); }
+
+void stopDance() {
+  if (!danceUntil) return;
+  danceUntil = 0;
+  face.setDance(false);
+  face.setExpression(danceRestore);
+}
 
 void wakeUp() {
   lastActivityAt = millis();
@@ -75,6 +99,201 @@ void sleepIfIdle() {
 void showLasting(Emotion emotion) {
   face.setExpression(emotion);
   Serial.printf("[FACE] %s\n", emotionName(emotion));
+}
+
+void cycleEmotion() {
+  static uint8_t next = 0;
+  tourActive = false;
+  stopDance();
+  showLasting(Emotion(next));
+  next = (next + 1) % EMOTION_COUNT;
+}
+
+void startDance() {
+  if (danceUntil) return;
+  tourActive = false;
+  danceRestore = face.lastingExpression();
+  face.setExpression(Emotion::Excited);
+  face.setDance(true);
+  danceUntil = millis() + DANCE_MS;
+  overlays.showCaption("Dance party!", DANCE_MS);
+  Serial.println("[DANCE] Dancing");
+}
+
+void updateDance() {
+  if (danceUntil && int32_t(millis() - danceUntil) >= 0) stopDance();
+}
+
+// Goodnight Ritual: sleepy face, dimmed heart (LedMode::Asleep) until touched.
+void goodnightNow() {
+  stopDance();
+  asleep = true;
+  tourActive = false;
+  lastActivityAt = millis();
+  face.setExpression(Emotion::Sleepy);
+  overlays.showCaption("Goodnight", 3000);
+  Serial.println("[GOODNIGHT] Sleeping");
+}
+
+// Together Mode: both bots were touched within TOGETHER_WINDOW_MS of each other.
+void maybeTogether() {
+  if (asleep || menu.isOpen() || !localTouched || !peerTouched) return;
+  const uint32_t now = millis();
+  if (int32_t(now - togetherCooldownUntil) < 0) return;
+  const uint32_t gap = localTouchAt > peerTouchAt ? localTouchAt - peerTouchAt : peerTouchAt - localTouchAt;
+  if (gap > TOGETHER_WINDOW_MS) return;
+  togetherCooldownUntil = now + TOGETHER_COOLDOWN_MS;
+  static const FaceAnimation::Step together[] = {{Emotion::Love, 3500}, {Emotion::Happy, 1500}};
+  face.playReaction(together, 2);
+  overlays.showFull(FullOverlay::Together, 3500);
+  Serial.println("[TOGETHER] Both touched at the same time");
+}
+
+const MoodInfo* findMood(const String& name) {
+  for (const MoodInfo& m : MOODS) if (name == m.name) return &m;
+  return nullptr;
+}
+
+// Everything the partner can send us. Also used by the Serial test hook
+// ("!love:kiss"), so every feature can be tried on one robot.
+void handleInboundEvent(const String& ev) {
+  const uint32_t now = millis();
+  if (ev == "t") {  // touch beacon: only counts toward Together Mode
+    peerTouched = true;
+    peerTouchAt = now;
+    maybeTogether();
+    return;
+  }
+  wakeUp();
+  if (ev.startsWith("love:")) {
+    const String code = ev.substring(5);
+    const FullOverlay kind = code == "heart" ? FullOverlay::Heart
+                           : code == "miss"  ? FullOverlay::Miss
+                           : code == "kiss"  ? FullOverlay::Kiss
+                                             : FullOverlay::Hug;
+    overlays.showFull(kind, LOVE_OVERLAY_MS);
+    Serial.printf("[LOVE] Partner sent: %s\n", code.c_str());
+  } else if (ev.startsWith("mood:")) {
+    const MoodInfo* m = findMood(ev.substring(5));
+    if (!m) return;
+    const FaceAnimation::Step reply[] = {{m->reply, 3000}};
+    face.playReaction(reply, 1);
+    char caption[24];
+    snprintf(caption, sizeof(caption), "Partner: %s", m->name);
+    overlays.showCaption(caption, 4000);
+    Serial.printf("[MOOD] Partner is %s\n", m->name);
+  } else if (ev.startsWith("msg:")) {
+    inbox.add(ev.substring(4));
+    overlays.showCaption("New message!", 3000);
+    Serial.printf("[INBOX] New message (%u unread)\n", inbox.unreadCount());
+  } else if (ev == "dance") {
+    startDance();
+  } else if (ev == "goodnight") {
+    goodnightNow();
+  } else if (ev == "touch:long") {
+    static const FaceAnimation::Step peerLong[] = {{Emotion::Love, 1500}, {Emotion::Happy, 1200}};
+    face.playReaction(peerLong, 2);
+  } else if (ev == "touch:short") {
+    static const FaceAnimation::Step peerShort[] = {{Emotion::Curious, 800}, {Emotion::Happy, 1200}};
+    face.playReaction(peerShort, 2);
+  }
+}
+
+// Commands from the Settings menu: shared with the partner and shown here too.
+void handleMenuCommand() {
+  const String cmd = menu.takeCommand();
+  if (cmd.length() == 0) return;
+  wakeUp();
+  if (cmd.startsWith("mood:")) {
+    const MoodInfo* m = findMood(cmd.substring(5));
+    if (!m) return;
+    stopDance();
+    showLasting(m->own);
+    char caption[24];
+    snprintf(caption, sizeof(caption), "Mood: %s", m->name);
+    overlays.showCaption(caption, 2500);
+    mqtt.sendEvent(cmd);
+  } else if (cmd == "dance") {
+    startDance();
+    mqtt.sendEvent("dance");
+  } else if (cmd == "goodnight") {
+    goodnightNow();
+    mqtt.sendEvent("goodnight");
+  }
+}
+
+// With a partner paired, taps are Secret Love Codes; the 3-tap emotion change
+// moves to 4 taps. Without one, taps work as before (3 taps = next emotion).
+void updateLoveTaps() {
+  if (!pendingLoveTaps || int32_t(millis() - loveTapDeadline) < 0) return;
+  const uint8_t taps = pendingLoveTaps;
+  pendingLoveTaps = 0;
+  if (taps >= 4) {
+    cycleEmotion();
+    return;
+  }
+  static const char* const codes[] = {"", "heart", "miss", "kiss"};
+  static const char* const labels[] = {"", "Sent: Heart", "Sent: Miss you", "Sent: Kiss"};
+  mqtt.sendEvent(String("love:") + codes[taps]);
+  overlays.showCaption(labels[taps], 2000);
+  Serial.printf("[LOVE] Sent %s\n", codes[taps]);
+}
+
+// Birthday and anniversary celebrations, plus the "tomorrow" reminders. The
+// automatic messages land in the inbox like any other message. Waits until the
+// robot is awake and idle, so a surprise is never missed or buried.
+void handleSpecialDays() {
+  if (asleep || menu.isOpen() || overlays.fullActive()) return;
+  const SpecialDays::Event ev = special.takeEvent();
+  if (ev == SpecialDays::Event::None) return;
+  wakeUp();
+  stopDance();
+  const String who = special.name();
+  static const FaceAnimation::Step party[] = {{Emotion::Excited, 4000}, {Emotion::Love, 3000}, {Emotion::Happy, 1500}};
+  char text[MESSAGE_MAX_LEN + 1];
+  switch (ev) {
+    case SpecialDays::Event::Birthday:
+      overlays.setLabel(who.c_str());
+      overlays.showFull(FullOverlay::Birthday, CELEBRATION_MS);
+      face.playReaction(party, 3);
+      snprintf(text, sizeof(text), "Happy birthday %s!", who.c_str());
+      inbox.add(text);
+      Serial.println("[SPECIAL] Birthday");
+      break;
+    case SpecialDays::Event::Anniversary:
+      overlays.setLabel(who.c_str());
+      overlays.showFull(FullOverlay::Anniversary, CELEBRATION_MS);
+      face.playReaction(party, 3);
+      inbox.add("Happy anniversary!");
+      Serial.println("[SPECIAL] Anniversary");
+      break;
+    case SpecialDays::Event::BirthdayEve:
+      overlays.showCaption("Birthday tomorrow!", 6000);
+      inbox.add("Tomorrow is the birthday!");
+      Serial.println("[SPECIAL] Birthday is tomorrow");
+      break;
+    case SpecialDays::Event::AnniversaryEve:
+      overlays.showCaption("Anniversary tomorrow!", 6000);
+      inbox.add("Tomorrow is our anniversary!");
+      Serial.println("[SPECIAL] Anniversary is tomorrow");
+      break;
+    default:
+      break;
+  }
+}
+
+// A blinking envelope in the top-right corner while a message is unread.
+void drawEnvelope(Adafruit_GFX& canvas) {
+  if (!inbox.unreadCount() || (millis() / 700) % 2) return;
+  canvas.drawRect(112, 2, 14, 10, SH110X_WHITE);
+  canvas.drawLine(112, 2, 119, 7, SH110X_WHITE);
+  canvas.drawLine(125, 2, 119, 7, SH110X_WHITE);
+}
+
+void updateLedMode() {
+  led.setMode(asleep ? LedMode::Asleep
+              : (paired() && !mqtt.isPeerOnline()) ? LedMode::PartnerOffline
+                                                    : LedMode::Heartbeat);
 }
 
 // A small dot at the top of the screen and a glance toward the sensor, on
@@ -112,12 +331,19 @@ void handleTouch() {
     wakeUp();
     touchDotUntil = millis() + TOUCH_DOT_MS;
     face.glanceToward(TOUCH_GAZE_X, TOUCH_GAZE_Y, TOUCH_GAZE_HOLD_MS);
+    localTouched = true;
+    localTouchAt = millis();
+    if (paired()) mqtt.sendEvent("t");
+    maybeTogether();
   }
 
   switch (event) {
     case TouchEvent::ShortTouch:
       if (menu.isOpen()) {
         menu.registerTap();
+      } else if (paired()) {
+        pendingLoveTaps++;
+        loveTapDeadline = millis() + TOUCH_EMOTION_TAP_MS;
       } else {
         static uint32_t lastTapAt = 0;
         static uint8_t tapCount = 0;
@@ -126,22 +352,22 @@ void handleTouch() {
         lastTapAt = now;
         if (tapCount >= 3) {
           tapCount = 0;
-          tourActive = false;
-          static uint8_t nextEmotion = 0;
-          showLasting(Emotion(nextEmotion));
-          nextEmotion = (nextEmotion + 1) % EMOTION_COUNT;
+          cycleEmotion();
         } else {
           Serial.println("[TOUCH] Short touch: surprised, then happy");
           face.playReaction(shortReaction, 2);
-          mqtt.sendEvent("touch:short");
         }
       }
       break;
     case TouchEvent::LongTouch:
       if (!menu.isOpen()) {
+        pendingLoveTaps = 0;
         Serial.println("[TOUCH] Long touch: love, then happy");
         face.playReaction(longReaction, 2);
-        mqtt.sendEvent("touch:long");
+        if (paired()) {
+          mqtt.sendEvent("love:hug");
+          overlays.showCaption("Sent: Hug", 2000);
+        }
       }
       break;
     case TouchEvent::MenuHold:
@@ -154,40 +380,66 @@ void handleTouch() {
   }
 }
 
-// The paired bot's own reaction, never its exact expression (project rule:
-// a reaction is never sent on as a new emotion) - a touch there shows up
-// here as its own short, distinct reaction instead of a mirrored face.
 void handlePeerEvents() {
   const String event = mqtt.takeInboundEvent();
   if (event.length() == 0) return;
-  wakeUp();
-  static const FaceAnimation::Step peerShort[] = {
-      {Emotion::Curious, 800}, {Emotion::Happy, 1200}};
-  static const FaceAnimation::Step peerLong[] = {
-      {Emotion::Love, 1500}, {Emotion::Happy, 1200}};
-  if (event == "touch:long") {
-    Serial.println("[MQTT] Peer touched (long): love, then happy");
-    face.playReaction(peerLong, 2);
-  } else if (event == "touch:short") {
-    Serial.println("[MQTT] Peer touched (short): curious, then happy");
-    face.playReaction(peerShort, 2);
-  }
+  handleInboundEvent(event);
 }
 
 void handleSerial() {
-  if (!Serial.available()) return;
-  const char key = char(Serial.read());
-  wakeUp();
-  if (key >= '0' && key <= '9') {
-    tourActive = false;
-    showLasting(Emotion(key - '0'));
-  } else if (key == 't') {
-    tourActive = true;
-    tourIndex = 0;
-    tourStepStart = millis();
-    showLasting(Emotion::Neutral);
-  } else if (key == 'b') {
-    face.blinkEyes();
+  static String testLine;
+  static bool lineMode = false;
+  static bool setupLine = false;
+  while (Serial.available()) {
+    const char key = char(Serial.read());
+    if (lineMode) {
+      if (key == '\n' || key == '\r') {
+        lineMode = false;
+        if (setupLine) {  // "@dates 12-30 12-31 Name 330" or "@today 2026-12-30"
+          setupLine = false;
+          if (testLine.startsWith("dates ")) {
+            char b[6], a[6], n[20] = "";
+            int tz = 330;
+            if (sscanf(testLine.c_str() + 6, "%5s %5s %19s %d", b, a, n, &tz) >= 2) {
+              auto md = [](const char* s) { return uint16_t(atoi(s) * 100 + atoi(s + 3)); };
+              special.set(strcmp(b, "-") ? md(b) : 0, strcmp(a, "-") ? md(a) : 0, n, tz);
+              Serial.println("[TEST] Special days set");
+            }
+          } else if (testLine.startsWith("today ")) {
+            int y, m, d;
+            if (sscanf(testLine.c_str() + 6, "%d-%d-%d", &y, &m, &d) == 3) {
+              special.useTestDate(y, m, d);
+              Serial.println("[TEST] Pretending today is " + testLine.substring(6));
+            }
+          }
+        } else if (testLine.length()) {
+          Serial.printf("[TEST] Pretending the partner sent: %s\n", testLine.c_str());
+          handleInboundEvent(testLine);
+        }
+        testLine = "";
+      } else {
+        testLine += key;
+      }
+      continue;
+    }
+    if (key == '!' || key == '@') {  // "!love:kiss", "!msg:hi", "!dance" / "@dates ...", "@today ..."
+      lineMode = true;
+      setupLine = key == '@';
+      continue;
+    }
+    wakeUp();
+    if (key >= '0' && key <= '9') {
+      tourActive = false;
+      stopDance();
+      showLasting(Emotion(key - '0'));
+    } else if (key == 't') {
+      tourActive = true;
+      tourIndex = 0;
+      tourStepStart = millis();
+      showLasting(Emotion::Neutral);
+    } else if (key == 'b') {
+      face.blinkEyes();
+    }
   }
 }
 
@@ -301,7 +553,10 @@ void setup() {
   input.begin();
   display.begin();
   face.begin();
-  ble.begin(settings, wifi, ota, mqtt);
+  inbox.begin(settings);
+  special.begin(settings);
+  menu.attach(&inbox, &special);
+  ble.begin(settings, wifi, ota, mqtt, special);
 
   wifi.begin(settings);
   wifi.connectFromSaved();
@@ -318,6 +573,12 @@ void loop() {
   led.update();
   handleTouch();
   menu.update(settings);
+  special.update(wifi.isConnected());
+  handleSpecialDays();
+  handleMenuCommand();
+  updateLoveTaps();
+  updateDance();
+  updateLedMode();
   handlePeerEvents();
   handleSerial();
   sleepIfIdle();
@@ -333,13 +594,17 @@ void loop() {
       drawUpdatingScreen(display.canvas(), ota.status());
     } else {
       // A 10 s hold opens Settings from any screen, phone connected or not.
-      if (menu.isOpen()) {
+      if (overlays.fullActive() && !menu.isOpen()) {
+        overlays.drawFull(display.canvas());
+      } else if (menu.isOpen()) {
         menu.draw(display.canvas(), settings, wifi);
       } else if (ble.isCentralConnected()) {
         drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
       } else {
         face.draw(display.canvas());
       }
+      if (overlays.captionActive() && !menu.isOpen()) overlays.drawCaption(display.canvas());
+      if (!menu.isOpen() && !overlays.fullActive()) drawEnvelope(display.canvas());
       drawTouchDot(display.canvas());
       drawHoldProgress(display.canvas());
     }

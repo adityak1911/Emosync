@@ -56,6 +56,8 @@ class FaceAnimation {
     scheduleSpontaneous(stepStart_);
   }
 
+  void setDance(bool on) { dance_ = on; }
+
   void blinkEyes() {
     if (blinking_) return;
     blinking_ = true;
@@ -227,6 +229,11 @@ class FaceAnimation {
   void bodyMotion(uint32_t now, float& x, float& y) const {
     const float settle = transitionProgress(now);
     const float t = float(now % 60000) / 1000.0f;
+    if (dance_) {
+      x = 7.0f * sinf(t * 5.0f);
+      y = -3.0f * fabsf(sinf(t * 10.0f));
+      return;
+    }
     if (shown_ == Emotion::Excited) y = -2.0f * fabsf(sinf(t * 9.0f)) * settle;
     else if (shown_ == Emotion::Angry) x = 1.0f * sinf(t * 40.0f) * settle;
     else if (shown_ == Emotion::Sleepy) y = 1.5f * sinf(t * 1.5f) * settle;
@@ -360,6 +367,7 @@ class FaceAnimation {
   // Still correct when millis() wraps around after 49 days.
   static bool isDue(uint32_t now, uint32_t when) { return int32_t(now - when) >= 0; }
 
+  bool dance_ = false;
   Emotion base_ = Emotion::Neutral;
   Emotion shown_ = Emotion::Neutral;
   FacePose pose_{}, from_{}, to_{};

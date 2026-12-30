@@ -95,10 +95,19 @@ class SettingsStore {
   // is generated on next read) and any paired bot. The robot ID is derived
   // from the MAC, so it is unaffected and needs no clearing.
   void resetAll() {
+    for (uint8_t i = 0; i < 5; i++) prefs_.remove((String("inb") + i).c_str());
+    for (const char* k : {"inbUnread", "spBday", "spAnn", "spName", "spTz", "spDoneB", "spDoneA", "spEveB", "spEveA"})
+      prefs_.remove(k);
     forgetAllWifi();
     prefs_.remove("password");
     clearPairedBot();
   }
+
+  // Plain key/value storage for the inbox and special days.
+  String getText(const char* key) { return prefs_.getString(key, ""); }
+  void putText(const char* key, const String& value) { prefs_.putString(key, value); }
+  uint32_t getNum(const char* key, uint32_t fallback = 0) { return prefs_.getULong(key, fallback); }
+  void putNum(const char* key, uint32_t value) { prefs_.putULong(key, value); }
 
   // The MQTT broker this robot talks to (Phase 3 bot-to-bot link). Host and
   // port are not secret by themselves; the username and password are.

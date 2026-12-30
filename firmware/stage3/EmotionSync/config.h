@@ -64,6 +64,13 @@ constexpr const char* BLE_CHAR_BOT_PASSWORD = "7e1a000a-9c3e-4a2d-8f1b-c4d5e6f7a
 constexpr const char* BLE_CHAR_BROKER     = "7e1a000b-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_PAIR       = "7e1a000c-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
 constexpr const char* BLE_CHAR_PAIR_INFO  = "7e1a000d-9c3e-4a2d-8f1b-c4d5e6f7a8b9";
+constexpr const char* BLE_CHAR_MESSAGE    = "7e1a000e-9c3e-4a2d-8f1b-c4d5e6f7a8b9";  // write: text for the partner's inbox
+constexpr const char* BLE_CHAR_SPECIAL    = "7e1a000f-9c3e-4a2d-8f1b-c4d5e6f7a8b9";  // read/write: birthday, anniversary, name, tz
+
+// Secret Message Inbox and Special Day Surprises.
+constexpr uint8_t  INBOX_MAX            = 5;
+constexpr uint8_t  MESSAGE_MAX_LEN      = 80;      // ASCII only: the OLED font has no emoji
+constexpr uint32_t CELEBRATION_MS       = 10000;
 constexpr const char* FIRMWARE_VERSION    = "3.3.0";
 
 // ---------- MQTT bot-to-bot link (Phase 3) ----------
@@ -85,6 +92,15 @@ constexpr uint8_t  LED_PWM_BITS       = 12;
 constexpr uint32_t LED_BEAT_PERIOD_MS = 1400;   // one "lub-dub" every 1.4 s
 constexpr float    LED_MIN_LEVEL      = 0.12f;  // never fully off while powered
 constexpr float    LED_MAX_LEVEL      = 0.90f;
+constexpr float    LED_ASLEEP_LEVEL   = 0.04f;  // dimmed heart while asleep / partner away
+constexpr float    LED_OFFLINE_MAX_LEVEL = 0.30f;
+constexpr uint32_t LED_OFFLINE_PERIOD_MS = 6000;  // slow fade while the partner is offline
+
+// Features that use the bot-to-bot link.
+constexpr uint32_t TOGETHER_WINDOW_MS   = 4000;   // both touched within this: Together Mode
+constexpr uint32_t TOGETHER_COOLDOWN_MS = 15000;
+constexpr uint32_t DANCE_MS             = 8000;
+constexpr uint32_t LOVE_OVERLAY_MS      = 2500;
 
 // ---------- Face ----------
 constexpr uint32_t FACE_TRANSITION_MS     = 300;    // change from one expression to the next

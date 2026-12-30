@@ -1,5 +1,5 @@
 // settings_menu.h - the on-device Settings menu (item 5-6 of the feature
-// list): opened/closed by a 10 s touch hold (EmotionSync.ino sends that as
+// list): opened/closed by a long touch hold (EmotionSync.ino sends that as
 // MenuHold), navigated by tap count while held open:
 //   1 tap  = move down     2 taps = move up     3+ taps = select/toggle
 // A small arrow marks the selected item. Destructive actions (forgetting
@@ -10,12 +10,19 @@
 #include "config.h"
 #include "settings_store.h"
 #include "wifi_manager.h"
+#include "inbox.h"
+#include "special_days.h"
 
 class SettingsMenu {
  public:
+  void attach(Inbox* inbox, SpecialDays* special) {
+    inbox_ = inbox;
+    special_ = special;
+  }
+
   bool isOpen() const { return screen_ != Screen::Closed; }
 
-  // Call once per MenuHold event (a 10 s hold). Opens if closed, closes if
+  // Call once per MenuHold event. Opens if closed, closes if
   // already open, which is what "hold 10 s again to close" needs.
   void toggle() {
     if (screen_ == Screen::Closed) {
@@ -44,6 +51,14 @@ class SettingsMenu {
     resolve(taps, settings);
   }
 
+  // A command for the main sketch ("mood:sad", "dance", "goodnight"), or ""
+  // when there is none. The menu closes itself when it issues one.
+  String takeCommand() {
+    String c = command_;
+    command_ = "";
+    return c;
+  }
+
   void draw(Adafruit_GFX& canvas, SettingsStore& settings, WifiManager& wifi) const {
     canvas.setTextWrap(false);
     canvas.setTextSize(1);
@@ -56,22 +71,40 @@ class SettingsMenu {
       drawDetail(canvas, settings, wifi);
     } else if (screen_ == Screen::Confirm) {
       drawConfirm(canvas);
+    } else if (screen_ == Screen::Mood) {
+      drawList(canvas, kMoodLabels, kMoodItems);
+    } else if (screen_ == Screen::Message) {
+      drawMessage(canvas);
     } else {
       drawMain(canvas);
     }
   }
 
  private:
-  enum class Screen : uint8_t { Closed, Main, Detail, Confirm };
+  enum class Screen : uint8_t { Closed, Main, Detail, Confirm, Mood, Message };
   enum class Action : uint8_t { None, ForgetWifi, ResetRobot };
-  static constexpr uint8_t kMainItems = 5;
+  static constexpr uint8_t kMainItems = 10;
+  static constexpr uint8_t kMoodItems = 6;
+  static constexpr const char* kMainLabels[kMainItems] = {
+      "Wi-Fi status", "ID & password", "Messages", "Special days", "Share mood",
+      "Dance together", "Goodnight", "Forget Wi-Fi", "Reset robot", "Exit"};
+  static constexpr const char* kMoodLabels[kMoodItems] = {
+      "Happy", "Sad", "Sleepy", "Busy", "Excited", "Back"};
+  static constexpr const char* kMoodNames[kMoodItems - 1] = {
+      "happy", "sad", "sleepy", "busy", "excited"};
 
   void resolve(uint8_t taps, SettingsStore& settings) {
+    if (screen_ == Screen::Message) {
+      resolveMessage(taps);
+      return;
+    }
     if (screen_ == Screen::Detail) {
       screen_ = Screen::Main;  // any tap group leaves a detail screen
       return;
     }
-    const uint8_t count = (screen_ == Screen::Confirm) ? 2 : kMainItems;
+    const uint8_t count = screen_ == Screen::Confirm ? 2
+                        : screen_ == Screen::Mood    ? kMoodItems
+                                                     : kMainItems;
     if (taps == 1) {
       selected_ = (selected_ + 1) % count;
     } else if (taps == 2) {
@@ -82,6 +115,16 @@ class SettingsMenu {
   }
 
   void activate(SettingsStore& settings) {
+    if (screen_ == Screen::Mood) {
+      if (selected_ < kMoodItems - 1) {
+        command_ = String("mood:") + kMoodNames[selected_];
+        screen_ = Screen::Closed;
+      } else {
+        screen_ = Screen::Main;
+        selected_ = 4;
+      }
+      return;
+    }
     if (screen_ == Screen::Confirm) {
       if (selected_ == 0 && pendingAction_ == Action::ForgetWifi) settings.forgetAllWifi();
       if (selected_ == 0 && pendingAction_ == Action::ResetRobot) {
@@ -96,12 +139,17 @@ class SettingsMenu {
     switch (selected_) {
       case 0: screen_ = Screen::Detail; detail_ = 0; break;  // Wi-Fi status
       case 1: screen_ = Screen::Detail; detail_ = 1; break;  // ID & password
-      case 2:                                                // Forget Wi-Fi
+      case 2: openMessages(); break;
+      case 3: screen_ = Screen::Detail; detail_ = 3; break;  // Special days
+      case 4: screen_ = Screen::Mood; selected_ = 0; break;  // Share mood
+      case 5: command_ = "dance"; screen_ = Screen::Closed; break;
+      case 6: command_ = "goodnight"; screen_ = Screen::Closed; break;
+      case 7:                                                // Forget Wi-Fi
         pendingAction_ = Action::ForgetWifi;
         screen_ = Screen::Confirm;
         selected_ = 1;  // defaults to Cancel
         break;
-      case 3:                                                // Reset robot
+      case 8:                                                // Reset robot
         pendingAction_ = Action::ResetRobot;
         screen_ = Screen::Confirm;
         selected_ = 1;
@@ -111,12 +159,66 @@ class SettingsMenu {
   }
 
   void drawMain(Adafruit_GFX& canvas) const {
-    static const char* items[kMainItems] = {"Wi-Fi status", "ID & password", "Forget Wi-Fi",
-                                             "Reset robot", "Exit"};
-    for (uint8_t i = 0; i < kMainItems; i++) {
-      const int16_t y = 14 + i * 10;
+    const char* labels[kMainItems];
+    for (uint8_t i = 0; i < kMainItems; i++) labels[i] = kMainLabels[i];
+    if (inbox_ && inbox_->count()) {
+      snprintf(messagesLabel_, sizeof(messagesLabel_), "Messages (%u)", inbox_->unreadCount() ? inbox_->unreadCount() : inbox_->count());
+      labels[2] = messagesLabel_;
+    }
+    drawList(canvas, labels, kMainItems);
+  }
+
+  void openMessages() {
+    if (!inbox_ || inbox_->count() == 0) {
+      screen_ = Screen::Detail;
+      detail_ = 2;
+      return;
+    }
+    view_ = 0;
+    for (int i = inbox_->count() - 1; i >= 0; i--) {  // oldest unread first
+      if (inbox_->isUnread(i)) { view_ = i; break; }
+    }
+    inbox_->markRead(view_);
+    screen_ = Screen::Message;
+  }
+
+  // 1 tap = next (after the last one: back), 2 taps = previous, 3 taps = delete.
+  void resolveMessage(uint8_t taps) {
+    if (!inbox_) { screen_ = Screen::Main; return; }
+    if (taps == 1) {
+      if (view_ + 1 < inbox_->count()) view_++;
+      else { screen_ = Screen::Main; selected_ = 2; return; }
+    } else if (taps == 2) {
+      if (view_ > 0) view_--;
+    } else {
+      inbox_->remove(view_);
+      if (inbox_->count() == 0) { screen_ = Screen::Main; selected_ = 2; return; }
+      if (view_ >= inbox_->count()) view_ = inbox_->count() - 1;
+    }
+    inbox_->markRead(view_);
+  }
+
+  void drawMessage(Adafruit_GFX& canvas) const {
+    if (!inbox_ || view_ >= inbox_->count()) return;
+    canvas.setCursor(4, 13);
+    canvas.printf("%u/%u  1:next 3:del", view_ + 1, inbox_->count());
+    const String& text = inbox_->at(view_);
+    for (uint8_t line = 0; line < 4; line++) {
+      const size_t from = size_t(line) * 20;
+      if (from >= text.length()) break;
+      canvas.setCursor(4, 24 + line * 9);
+      canvas.print(text.substring(from, from + 20));
+    }
+  }
+
+  // Five rows at a time; the window follows the selection.
+  void drawList(Adafruit_GFX& canvas, const char* const* labels, uint8_t count) const {
+    const uint8_t first = selected_ > 4 ? selected_ - 4 : 0;
+    for (uint8_t row = 0; row < 5 && first + row < count; row++) {
+      const uint8_t i = first + row;
+      const int16_t y = 14 + row * 10;
       canvas.setCursor(16, y);
-      canvas.print(items[i]);
+      canvas.print(labels[i]);
       if (selected_ == i) {
         canvas.setCursor(4, y);
         canvas.print(">");
@@ -132,11 +234,19 @@ class SettingsMenu {
       canvas.print(wifi.ssid());
       canvas.setCursor(4, 42);
       canvas.print(wifi.isConnected() ? WiFi.localIP().toString() : "");
-    } else {
+    } else if (detail_ == 1) {
       canvas.print("ID ");
       canvas.print(settings.robotId());
       canvas.setCursor(4, 30);
       canvas.print(settings.password());
+    } else if (detail_ == 2) {
+      canvas.print("No messages yet");
+    } else if (special_) {
+      canvas.print("Birthday " + special_->countdown(special_->birthday()));
+      canvas.setCursor(4, 29);
+      canvas.print("Anniv. " + special_->countdown(special_->anniversary()));
+      canvas.setCursor(4, 40);
+      canvas.print(special_->birthday() || special_->anniversary() ? special_->name() : String("Set on the web page"));
     }
     canvas.setCursor(4, 56);
     canvas.print("Tap to go back");
@@ -159,6 +269,11 @@ class SettingsMenu {
 
   Screen screen_ = Screen::Closed;
   Action pendingAction_ = Action::None;
+  Inbox* inbox_ = nullptr;
+  SpecialDays* special_ = nullptr;
+  mutable char messagesLabel_[20] = "";
+  uint8_t view_ = 0;
+  String command_;
   uint8_t selected_ = 0;
   uint8_t detail_ = 0;
   uint8_t pendingTaps_ = 0;

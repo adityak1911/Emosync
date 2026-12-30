@@ -187,8 +187,28 @@
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Stays linked across reboots until Settings &gt; Reset robot on either bot.</p>
     </div>
 
+    <div class="card hidden" id="messageSection">
+      <div class="step-label"><span class="step-num">5</span> Secret message</div>
+      <p class="sub" style="font-size:0.8rem;">Waits in the other bot's inbox, with a blinking envelope, until it is opened in Settings &gt; Messages.</p>
+      <label>Message (up to 80 characters, no emoji)</label>
+      <input id="messageText" maxlength="80" placeholder="Thinking of you">
+      <button id="sendMessageBtn">Send to the other bot</button>
+    </div>
+
+    <div class="card hidden" id="specialSection">
+      <div class="step-label"><span class="step-num">6</span> Special days</div>
+      <p class="sub" style="font-size:0.8rem;">This bot celebrates on the day, with a reminder the day before. The clock comes from Wi&#8209;Fi.</p>
+      <label>Name (shown in the celebration)</label>
+      <input id="specialName" maxlength="16" placeholder="e.g. Aditya">
+      <label>Birthday</label>
+      <input id="birthday" type="date">
+      <label>Anniversary</label>
+      <input id="anniversary" type="date">
+      <button id="saveSpecialBtn">Save special days</button>
+    </div>
+
     <div class="card hidden" id="otaSection">
-      <div class="step-label"><span class="step-num">5</span> Firmware</div>
+      <div class="step-label"><span class="step-num">7</span> Firmware</div>
       <div class="fw-row"><span>Current version</span><strong id="fwVersion">--</strong></div>
       <button id="checkUpdateBtn" class="secondary">Check for update</button>
     </div>
@@ -209,6 +229,8 @@
     const CHAR_BROKER        = '7e1a000b-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {host,port,user,pass}
     const CHAR_PAIR          = '7e1a000c-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, JSON {id,password}
     const CHAR_PAIR_INFO     = '7e1a000d-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/notify, JSON {paired,peerId,peerOnline}
+    const CHAR_MESSAGE       = '7e1a000e-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // write, plain text for the partner's inbox
+    const CHAR_SPECIAL       = '7e1a000f-9c3e-4a2d-8f1b-c4d5e6f7a8b9'; // read/write, JSON {birthday,anniversary,name,tz}
 
     const statusDot  = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
@@ -265,6 +287,16 @@
       el.textContent = 'emoBot' + info.peerId + (info.peerOnline ? ' ✅ online' : ' (offline)');
     }
 
+    // The robot stores month and day only; the page shows them in the current year.
+    function renderSpecial(json) {
+      let info;
+      try { info = JSON.parse(json); } catch { return; }
+      const year = new Date().getFullYear();
+      document.getElementById('specialName').value = info.name || '';
+      document.getElementById('birthday').value = info.birthday ? year + '-' + info.birthday : '';
+      document.getElementById('anniversary').value = info.anniversary ? year + '-' + info.anniversary : '';
+    }
+
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
@@ -296,6 +328,8 @@
         chars.broker = await service.getCharacteristic(CHAR_BROKER);
         chars.pair = await service.getCharacteristic(CHAR_PAIR);
         chars.pairInfo = await service.getCharacteristic(CHAR_PAIR_INFO);
+        chars.message = await service.getCharacteristic(CHAR_MESSAGE);
+        chars.special = await service.getCharacteristic(CHAR_SPECIAL);
 
         setStatus('Enter the passkey shown on the robot\u2019s screen if your phone asks for one…');
 
@@ -326,7 +360,10 @@
         reveal('wifiSection');
         reveal('brokerSection');
         reveal('pairSection');
+        reveal('messageSection');
+        reveal('specialSection');
         reveal('otaSection');
+        renderSpecial(dec.decode(await chars.special.readValue()));
         setStatus('Connected.');
       } catch (err) {
         setStatus('Connect failed: ' + err.message);
@@ -393,6 +430,39 @@
         renderPairInfo(dec.decode(await chars.pairInfo.readValue()));
       } catch (err) {
         setStatus('Link failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('sendMessageBtn').addEventListener('click', async () => {
+      const box = document.getElementById('messageText');
+      // The robot's screen font is plain ASCII; quotes and backslashes are dropped on the robot too.
+      const text = box.value.replace(/[^\x20-\x7e]/g, '?').replace(/["\\]/g, '').trim();
+      if (!text) { setStatus('Type a message first.'); return; }
+      if (document.getElementById('pairStatus').textContent === 'Not linked') {
+        setStatus('Link the two bots first (step 4).'); return;
+      }
+      try {
+        await chars.message.writeValueWithResponse(enc.encode(text.slice(0, 80)));
+        box.value = '';
+        setStatus('Message sent. It waits in the other bot\u2019s inbox.');
+      } catch (err) {
+        setStatus('Send failed: ' + err.message);
+      }
+    });
+
+    document.getElementById('saveSpecialBtn').addEventListener('click', async () => {
+      const md = (id) => document.getElementById(id).value.slice(5); // 'YYYY-MM-DD' to 'MM-DD'
+      const payload = JSON.stringify({
+        birthday: md('birthday'),
+        anniversary: md('anniversary'),
+        name: document.getElementById('specialName').value.replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '').trim(),
+        tz: String(-new Date().getTimezoneOffset()),   // minutes east of UTC
+      });
+      try {
+        await chars.special.writeValueWithResponse(enc.encode(payload));
+        setStatus('Special days saved.');
+      } catch (err) {
+        setStatus('Save failed: ' + err.message);
       }
     });
 

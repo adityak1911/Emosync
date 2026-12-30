@@ -104,9 +104,8 @@ class MqttManager {
   }
 
   void connectBroker() {
-    // TODO once the real broker hostname is known: confirm this is the
-    // right root CA (ISRG Root X1 covers any Let's Encrypt certificate,
-    // which is common but not guaranteed for a CloudAMQP instance).
+    // Checked 2026-12-30: the CloudAMQP broker's chain (Let's Encrypt YR1, Root YR
+    // cross-signed) validates against ISRG Root X1, so this CA is the right one.
     secureClient_.setCACert(GITHUB_PAGES_ROOT_CA);
     client_.setServer(settings_->brokerHost().c_str(), settings_->brokerPort());
     client_.setCallback(&MqttManager::onMessageStatic);

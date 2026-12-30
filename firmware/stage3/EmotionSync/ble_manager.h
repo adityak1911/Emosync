@@ -15,10 +15,14 @@
 #include "wifi_manager.h"
 #include "ota_manager.h"
 #include "mqtt_manager.h"
+#include "inbox.h"
+#include "special_days.h"
 
 class BleManager {
  public:
-  void begin(SettingsStore& settings, WifiManager& wifi, OtaManager& ota, MqttManager& mqtt) {
+  void begin(SettingsStore& settings, WifiManager& wifi, OtaManager& ota, MqttManager& mqtt,
+             SpecialDays& special) {
+    special_ = &special;
     settings_ = &settings;
     wifi_ = &wifi;
     ota_ = &ota;
@@ -53,6 +57,8 @@ class BleManager {
     brokerChar_  = svc->createCharacteristic(BLE_CHAR_BROKER, woProt);
     pairChar_    = svc->createCharacteristic(BLE_CHAR_PAIR, woProt);
     pairInfoChar_ = svc->createCharacteristic(BLE_CHAR_PAIR_INFO, roProt | notifyProt);
+    messageChar_ = svc->createCharacteristic(BLE_CHAR_MESSAGE, woProt);
+    specialChar_ = svc->createCharacteristic(BLE_CHAR_SPECIAL, roProt | woProt);
 
     scanCb_.owner = this; scanCb_.field = Field::Scan;
     ssidCb_.owner = this; ssidCb_.field = Field::Ssid;
@@ -63,6 +69,8 @@ class BleManager {
     brokerCb_.owner = this; brokerCb_.field = Field::Broker;
     pairCb_.owner = this; pairCb_.field = Field::Pair;
     pairInfoCb_.owner = this; pairInfoCb_.field = Field::PairInfo;
+    messageCb_.owner = this; messageCb_.field = Field::Message;
+    specialCb_.owner = this; specialCb_.field = Field::Special;
     scanChar_->setCallbacks(&scanCb_);
     ssidChar_->setCallbacks(&ssidCb_);
     passChar_->setCallbacks(&passCb_);
@@ -72,6 +80,8 @@ class BleManager {
     brokerChar_->setCallbacks(&brokerCb_);
     pairChar_->setCallbacks(&pairCb_);
     pairInfoChar_->setCallbacks(&pairInfoCb_);
+    messageChar_->setCallbacks(&messageCb_);
+    specialChar_->setCallbacks(&specialCb_);
 
     fwChar_->setValue(std::string(FIRMWARE_VERSION));
     robotIdChar_->setValue(std::string(String(settings_->robotId()).c_str()));
@@ -147,7 +157,7 @@ class BleManager {
   String statusForDisplay() { return currentStatus(); }
 
  private:
-  enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword, Broker, Pair, PairInfo };
+  enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword, Broker, Pair, PairInfo, Message, Special };
 
   void startAdvertising() {
     if (!NimBLEDevice::getAdvertising()->start()) {
@@ -280,6 +290,9 @@ class BleManager {
       case Field::PairInfo:
         c->setValue(std::string(pairInfoJson().c_str()));
         break;
+      case Field::Special:
+        c->setValue(std::string(special_->json().c_str()));
+        break;
       default: break;
     }
   }
@@ -322,6 +335,23 @@ class BleManager {
         }
         break;
       }
+      case Field::Message: {
+        // Sent on to the partner's inbox; dropped if no partner is linked.
+        const String text = Inbox::clean(value);
+        if (text.length() && settings_->hasPairedBot()) {
+          mqtt_->sendEvent("msg:" + text);
+          Serial.printf("[BLE] Message for partner queued (%u chars)\n", text.length());
+        }
+        break;
+      }
+      case Field::Special: {
+        special_->set(parseMonthDay(extractJsonString(value, "birthday")),
+                      parseMonthDay(extractJsonString(value, "anniversary")),
+                      extractJsonString(value, "name"),
+                      int16_t(extractJsonString(value, "tz").toInt()));
+        Serial.println("[BLE] Special days saved");
+        break;
+      }
       case Field::Update: {
         Serial.printf("[BLE] Update command written: %s\n", value.c_str());
         ota_->apply(value);
@@ -338,6 +368,13 @@ class BleManager {
       }
       default: break;
     }
+  }
+
+  // "MM-DD" to MMDD, or 0 when empty or not a date.
+  static uint16_t parseMonthDay(const String& s) {
+    if (s.length() != 5 || s[2] != '-') return 0;
+    const int m = s.substring(0, 2).toInt(), d = s.substring(3, 5).toInt();
+    return (m >= 1 && m <= 12 && d >= 1 && d <= 31) ? uint16_t(m * 100 + d) : 0;
   }
 
   static String extractJsonString(const String& json, const char* key) {
@@ -388,8 +425,11 @@ class BleManager {
   NimBLECharacteristic* brokerChar_ = nullptr;
   NimBLECharacteristic* pairChar_ = nullptr;
   NimBLECharacteristic* pairInfoChar_ = nullptr;
+  NimBLECharacteristic* messageChar_ = nullptr;
+  NimBLECharacteristic* specialChar_ = nullptr;
+  SpecialDays* special_ = nullptr;
   CharCallbacks scanCb_, ssidCb_, passCb_, updateCb_, wifiInfoCb_, botPasswordCb_;
-  CharCallbacks brokerCb_, pairCb_, pairInfoCb_;
+  CharCallbacks brokerCb_, pairCb_, pairInfoCb_, messageCb_, specialCb_;
   ServerCallbacks serverCallbacks_;
   String pendingSsid_;
   String pendingPassword_;

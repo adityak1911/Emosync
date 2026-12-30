@@ -390,12 +390,17 @@ void handleSerial() {
   static String testLine;
   static bool lineMode = false;
   static bool setupLine = false;
+  static bool sendLine = false;
   while (Serial.available()) {
     const char key = char(Serial.read());
     if (lineMode) {
       if (key == '\n' || key == '\r') {
         lineMode = false;
-        if (setupLine) {  // "@dates 12-30 12-31 Name 330" or "@today 2026-12-30"
+        if (sendLine) {  // ">love:heart": really send this event to the partner (test hook)
+          sendLine = false;
+          Serial.printf("[TEST] Sending to partner: %s\n", testLine.c_str());
+          mqtt.sendEvent(testLine);
+        } else if (setupLine) {  // "@dates 12-30 12-31 Name 330" or "@today 2026-12-30"
           setupLine = false;
           if (testLine.startsWith("dates ")) {
             char b[6], a[6], n[20] = "";
@@ -420,6 +425,11 @@ void handleSerial() {
       } else {
         testLine += key;
       }
+      continue;
+    }
+    if (key == '>') {
+      lineMode = true;
+      sendLine = true;
       continue;
     }
     if (key == '!' || key == '@') {  // "!love:kiss", "!msg:hi", "!dance" / "@dates ...", "@today ..."

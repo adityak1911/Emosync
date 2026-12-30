@@ -106,6 +106,11 @@ class MqttManager {
   void connectBroker() {
     // Checked 2026-12-30: the CloudAMQP broker's chain (Let's Encrypt YR1, Root YR
     // cross-signed) validates against ISRG Root X1, so this CA is the right one.
+    // Certificate dates are checked, so wait until the clock is set (NTP).
+    if (time(nullptr) < 1767225600) {  // before 2026-01-01: the clock is not set yet
+      delay(1000);
+      return;
+    }
     secureClient_.setCACert(GITHUB_PAGES_ROOT_CA);
     client_.setServer(settings_->brokerHost().c_str(), settings_->brokerPort());
     client_.setCallback(&MqttManager::onMessageStatic);
@@ -113,6 +118,17 @@ class MqttManager {
     char clientId[24];
     snprintf(clientId, sizeof(clientId), "emobot%lu", (unsigned long)settings_->robotId());
     Serial.printf("[MQTT] Connecting to %s as %s\n", settings_->brokerHost().c_str(), clientId);
+    // Connect the TLS socket ourselves to the broker's IPv4 address (the certificate is still
+    // checked against the host name). Letting the library resolve it can pick an IPv6 address
+    // that phone hotspots black-hole, which stalls for 20 s and aborts.
+    {
+      IPAddress brokerIp;
+      if (WiFi.hostByName(settings_->brokerHost().c_str(), brokerIp)) {
+        secureClient_.stop();
+        secureClient_.connect(brokerIp, settings_->brokerPort(), settings_->brokerHost().c_str(),
+                              GITHUB_PAGES_ROOT_CA, nullptr, nullptr);
+      }
+    }
     if (client_.connect(clientId, settings_->brokerUser().c_str(), settings_->brokerPass().c_str())) {
       connected_ = true;
       const String inbox = inboxTopic();
@@ -120,7 +136,23 @@ class MqttManager {
       Serial.printf("[MQTT] Connected, subscribed to %s\n", inbox.c_str());
     } else {
       connected_ = false;
-      Serial.printf("[MQTT] Connect failed, rc=%d\n", client_.state());
+      char tlsError[100] = "";
+      secureClient_.lastError(tlsError, sizeof(tlsError));
+      {
+        IPAddress ip;
+        const bool dns = WiFi.hostByName(settings_->brokerHost().c_str(), ip);
+        WiFiClient probe;
+        const bool tcp = dns && probe.connect(ip, settings_->brokerPort(), 5000);
+        Serial.printf("[MQTT] probe: dns %s (%s), plain TCP %s\n", dns ? "ok" : "FAILED",
+                      dns ? ip.toString().c_str() : "-", tcp ? "ok" : "FAILED");
+        probe.stop();
+      }
+      const time_t nowT = time(nullptr);
+      struct tm utc;
+      gmtime_r(&nowT, &utc);
+      Serial.printf("[MQTT] Connect failed, rc=%d, tls: %s, clock %04d-%02d-%02d %02d:%02d UTC\n",
+                    client_.state(), tlsError, utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+                    utc.tm_hour, utc.tm_min);
     }
   }
 

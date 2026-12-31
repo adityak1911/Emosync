@@ -88,6 +88,14 @@
   button:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -6px #6366f1aa; }
   button:active { transform: translateY(0) scale(.98); }
   button:disabled { background: #a6a9c2; box-shadow: none; cursor: not-allowed; transform: none; }
+  .btn-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex: 1 1 auto; }
+  .btn-row button { margin-top: 0; flex: 1; width: auto; }
+  .badge { display: none; flex: none; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center;
+           color: #fff; font-size: 1.1rem; font-weight: 700; }
+  .badge.show { display: flex; animation: badgePop .35s ease; }
+  .badge.ok { background: #22c55e; box-shadow: 0 4px 12px -3px #22c55e99; }
+  .badge.bad { background: #ef4444; box-shadow: 0 4px 12px -3px #ef444499; }
+  @keyframes badgePop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.2); } 100% { transform: scale(1); opacity: 1; } }
   button.secondary { background: rgba(99,102,241,0.12); color: var(--accent); box-shadow: none; }
   button.secondary:hover { background: rgba(99,102,241,0.2); }
 
@@ -254,6 +262,33 @@
     const dec = new TextDecoder();
     let chars = {};
 
+    // A round tick (done) or cross (failed) appears beside a button once its action has finished.
+    const BADGE_BUTTONS = ['connectBtn', 'copyCodeBtn', 'scanBtn', 'saveWifiBtn', 'saveBrokerBtn', 'linkBtn',
+                           'drawSendBtn', 'sendMessageBtn', 'saveSpecialBtn', 'checkUpdateBtn'];
+    const badgeTimers = {};
+    for (const id of BADGE_BUTTONS) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      const row = document.createElement('div');
+      row.className = 'btn-row';
+      btn.parentNode.insertBefore(row, btn);
+      row.appendChild(btn);
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.id = id + 'Badge';
+      row.appendChild(badge);
+      btn.addEventListener('click', () => { badge.className = 'badge'; });  // clear the old mark on a new click
+    }
+    function mark(id, ok = true) {
+      const badge = document.getElementById(id + 'Badge');
+      if (!badge) return;
+      badge.textContent = ok ? '\u2713' : '\u2715';
+      badge.className = 'badge show ' + (ok ? 'ok' : 'bad');
+      clearTimeout(badgeTimers[id]);
+      badgeTimers[id] = setTimeout(() => { badge.className = 'badge'; }, 6000);
+    }
+    let waitingWifi = false;  // set after "Add and connect": the tick appears once the robot is really online
+
     // Colors/animates the status dot from keywords in the message, so the
     // connecting/connected/failed state is always visible, not just read.
     function setStatus(text) {
@@ -328,6 +363,7 @@
       document.getElementById('infoSsid').textContent = info.ssid || '(none yet)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
+      if (waitingWifi && info.connected) { waitingWifi = false; mark('saveWifiBtn'); }
 
       const list = document.getElementById('savedList');
       list.innerHTML = '';
@@ -437,8 +473,10 @@
         renderSpecial(dec.decode(await chars.special.readValue()));
         autoScan();
         setStatus('Connected.');
+        mark('connectBtn');
       } catch (err) {
         setStatus('Connect failed: ' + err.message);
+        mark('connectBtn', false);
       }
     });
 
@@ -458,8 +496,10 @@
           list.appendChild(btn);
         });
         setStatus(networks.length ? 'Pick a network below, or type your own.' : 'No networks found. Type the SSID manually.');
+        mark('scanBtn', networks.length > 0);
       } catch (err) {
         setStatus('Scan failed: ' + err.message);
+        mark('scanBtn', false);
       }
     });
 
@@ -471,8 +511,11 @@
         await chars.pass.writeValueWithResponse(enc.encode(password));
         await chars.ssid.writeValueWithResponse(enc.encode(ssid)); // write SSID last: it starts the connection attempt
         setStatus('Sent. Watching for the robot to connect…');
+        waitingWifi = true;
+        setTimeout(() => { if (waitingWifi) { waitingWifi = false; mark('saveWifiBtn', false); } }, 45000);
       } catch (err) {
         setStatus('Save failed: ' + err.message);
+        mark('saveWifiBtn', false);
       }
     });
 
@@ -512,8 +555,10 @@
           document.getElementById('forgetBrokerBtn').style.display = '';
         }
         setStatus('Broker saved.');
+        mark('saveBrokerBtn');
       } catch (err) {
         setStatus('Broker save failed: ' + err.message);
+        mark('saveBrokerBtn', false);
       }
     });
 
@@ -549,15 +594,17 @@
       try {
         await chars.message.writeValueWithResponse(enc.encode('draw:' + btoa(String.fromCharCode(...bytes))));
         setStatus('Scribble sent.');
+        mark('drawSendBtn');
       } catch (err) {
         setStatus('Scribble failed: ' + err.message);
+        mark('drawSendBtn', false);
       }
     });
 
     document.getElementById('copyCodeBtn').addEventListener('click', async () => {
       const code = document.getElementById('infoCode').textContent;
-      try { await navigator.clipboard.writeText(code); setStatus('Connection code copied.'); }
-      catch { setStatus('Copy failed. Select the code and copy it by hand.'); }
+      try { await navigator.clipboard.writeText(code); setStatus('Connection code copied.'); mark('copyCodeBtn'); }
+      catch { setStatus('Copy failed. Select the code and copy it by hand.'); mark('copyCodeBtn', false); }
     });
 
     document.getElementById('linkBtn').addEventListener('click', async () => {
@@ -572,8 +619,10 @@
         await chars.pair.writeValueWithResponse(enc.encode(payload));
         setStatus('Link sent. It takes effect once both bots are online.');
         renderPairInfo(dec.decode(await chars.pairInfo.readValue()));
+        mark('linkBtn');
       } catch (err) {
         setStatus('Link failed: ' + err.message);
+        mark('linkBtn', false);
       }
     });
 
@@ -589,8 +638,10 @@
         await chars.message.writeValueWithResponse(enc.encode(text.slice(0, 80)));
         box.value = '';
         setStatus('Message sent. It waits in the other bot\u2019s inbox.');
+        mark('sendMessageBtn');
       } catch (err) {
         setStatus('Send failed: ' + err.message);
+        mark('sendMessageBtn', false);
       }
     });
 
@@ -605,8 +656,10 @@
       try {
         await chars.special.writeValueWithResponse(enc.encode(payload));
         setStatus('Special days saved.');
+        mark('saveSpecialBtn');
       } catch (err) {
         setStatus('Save failed: ' + err.message);
+        mark('saveSpecialBtn', false);
       }
     });
 
@@ -618,8 +671,10 @@
         const payload = JSON.stringify(manifest);
         await chars.update.writeValueWithResponse(enc.encode(payload));
         setStatus('Sent update ' + manifest.version + ' to the robot. It will reboot when done.');
+        mark('checkUpdateBtn');
       } catch (err) {
         setStatus('Update check failed: ' + err.message);
+        mark('checkUpdateBtn', false);
       }
     });
   </script>

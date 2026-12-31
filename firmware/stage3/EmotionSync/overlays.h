@@ -6,7 +6,7 @@
 #include <math.h>
 #include "config.h"
 
-enum class FullOverlay : uint8_t { None, Heart, Miss, Kiss, Hug, Together, Birthday, Anniversary, Drawing };
+enum class FullOverlay : uint8_t { None, Heart, Miss, Kiss, Hug, Together, Birthday, Anniversary, Drawing, Laddoo };
 
 class Overlays {
  public:
@@ -37,6 +37,28 @@ class Overlays {
     c.setTextColor(SH110X_WHITE);
     const float t = float(millis() - fullStart_) / 1000.0f;
     switch (full_) {
+      case FullOverlay::Laddoo: {  // a round boondi laddoo: golden ball made of tiny beads, on a plate
+        const int cx = 64, cy = 30, R = 22;
+        c.drawCircle(cx, cy, R, SH110X_WHITE);
+        for (int row = 0; row < 11; row++) {
+          const int y = cy - R + 3 + row * 4;
+          const int off = (row & 1) ? 2 : 0;
+          for (int x = cx - R + 2 + off; x <= cx + R - 2; x += 5) {
+            const int dx = x - cx, dy = y - cy;
+            if (dx * dx + dy * dy <= (R - 3) * (R - 3)) c.drawCircle(x, y, 2, SH110X_WHITE);
+          }
+        }
+        c.drawFastHLine(cx - 34, cy + R + 4, 68, SH110X_WHITE);  // plate
+        c.drawFastHLine(cx - 26, cy + R + 6, 52, SH110X_WHITE);
+        if (fmodf(t, 0.8f) < 0.4f) {  // twinkle
+          c.drawFastHLine(98, 12, 7, SH110X_WHITE);
+          c.drawFastVLine(101, 9, 7, SH110X_WHITE);
+        } else {
+          c.drawFastHLine(24, 16, 5, SH110X_WHITE);
+          c.drawFastVLine(26, 14, 5, SH110X_WHITE);
+        }
+        break;
+      }
       case FullOverlay::Drawing:
         for (int y = 0; y < 32; y++) {
           for (int x = 0; x < 64; x++) {

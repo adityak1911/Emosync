@@ -239,7 +239,11 @@ void handleMenuCommand() {
     overlays.showCaption("Wi-Fi forgotten", 3000);
   } else if (cmd == "dance") {
     startDance();
-    mqtt.sendEvent("dance");
+    if (linked()) {
+      mqtt.sendEvent("dance");  // the partner starts dancing too
+    } else {
+      overlays.showCaption("Dancing solo", 3000);  // nobody to dance with right now
+    }
   } else if (cmd == "goodnight") {
     goodnightNow();
     mqtt.sendEvent("goodnight");
@@ -589,6 +593,7 @@ void setup() {
   pinMode(PIN_MENU_BUTTON, INPUT_PULLDOWN);
   display.begin();
   face.begin();
+  overlays.showFull(FullOverlay::Laddoo, 3000);  // welcome splash
   inbox.begin(settings);
   special.begin(settings);
   menu.attach(&inbox, &special);

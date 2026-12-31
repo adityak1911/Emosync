@@ -316,7 +316,16 @@ class FaceAnimation {
   // Small signs that make a mood easy to recognise.
   void drawExtras(Adafruit_GFX& gfx, uint32_t now) const {
     if (transitionProgress(now) < 1.0f) return;
-    if (shown_ == Emotion::Sleepy) {
+    if (dance_) {  // music notes drift up while dancing
+      for (int i = 0; i < 4; i++) {
+        const float t = float((now + i * 450) % 1800) / 1800.0f;
+        const int x = (i % 2 ? 106 : 12) + (i >= 2 ? 6 : 0) + int(3 * sinf(t * 6.0f + i));
+        const int y = 56 - int(46 * t);
+        gfx.fillCircle(x, y, 2, PIXEL_ON);
+        gfx.drawFastVLine(x + 2, y - 8, 8, PIXEL_ON);
+        gfx.drawLine(x + 2, y - 8, x + 5, y - 5, PIXEL_ON);
+      }
+    } else if (shown_ == Emotion::Sleepy) {
       const float t = float(now % 2400) / 2400.0f;
       drawZ(gfx, 108 + int(6 * t), 16 - int(10 * t), 3 + int(3 * t));
     } else if (shown_ == Emotion::Sad) {

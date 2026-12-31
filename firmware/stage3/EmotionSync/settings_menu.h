@@ -138,8 +138,7 @@ class SettingsMenu {
         command_ = "forgetwifi";  // the main sketch also drops the live connection
       }
       if (selected_ == 0 && pendingAction_ == Action::ResetRobot) {
-        settings.resetAll();
-        ESP.restart();
+        command_ = "resetrobot";  // the main sketch also forgets the Bluetooth pairings, then reboots
       }
       pendingAction_ = Action::None;
       screen_ = Screen::Main;

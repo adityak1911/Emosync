@@ -228,6 +228,12 @@ void handleMenuCommand() {
     snprintf(caption, sizeof(caption), "Mood: %s", m->name);
     overlays.showCaption(caption, 2500);
     mqtt.sendEvent(cmd);
+  } else if (cmd == "resetrobot") {
+    settings.resetAll();
+    NimBLEDevice::deleteAllBonds();  // every phone/laptop must enter a fresh passkey again
+    Serial.println("[RESET] Settings and Bluetooth pairings erased, restarting");
+    delay(300);
+    ESP.restart();
   } else if (cmd == "forgetwifi") {
     wifi.disconnectAndStop();
     overlays.showCaption("Wi-Fi forgotten", 3000);

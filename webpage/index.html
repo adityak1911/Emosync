@@ -205,6 +205,8 @@
       <p class="sub">Draw with your finger or mouse. It appears on the other bot's screen for 20 seconds.</p>
       <canvas id="drawCanvas" width="64" height="32"
         style="width:100%;max-width:384px;aspect-ratio:2/1;image-rendering:pixelated;background:#000;border-radius:8px;touch-action:none;display:block;"></canvas>
+      <input id="photoInput" type="file" accept="image/*" style="display:none;">
+      <button id="photoBtn" class="secondary">Choose a photo (shown pixelated)</button>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button id="drawClearBtn" class="secondary">Clear</button>
         <button id="drawSendBtn">Send scribble</button>
@@ -264,7 +266,7 @@
 
     // A round tick (done) or cross (failed) appears beside a button once its action has finished.
     const BADGE_BUTTONS = ['connectBtn', 'copyCodeBtn', 'scanBtn', 'saveWifiBtn', 'saveBrokerBtn', 'linkBtn',
-                           'drawSendBtn', 'sendMessageBtn', 'saveSpecialBtn', 'checkUpdateBtn'];
+                           'drawSendBtn', 'photoBtn', 'sendMessageBtn', 'saveSpecialBtn', 'checkUpdateBtn'];
     const badgeTimers = {};
     for (const id of BADGE_BUTTONS) {
       const btn = document.getElementById(id);
@@ -567,6 +569,52 @@
     const dctx = drawCanvas.getContext('2d', { willReadFrequently: true });
     function clearDrawing() { dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 64, 32); }
     clearDrawing();
+    // A photo becomes a 64x32 black-and-white picture (cropped to fit, contrast stretched, dithered).
+    // Check the preview, then press Send scribble like any drawing.
+    document.getElementById('photoBtn').addEventListener('click', () => document.getElementById('photoInput').click());
+    document.getElementById('photoInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const bmp = await createImageBitmap(file);
+        const W = 64, H = 32;
+        const scale = Math.max(W / bmp.width, H / bmp.height);  // cover: fill the screen, crop the rest
+        const w = bmp.width * scale, h = bmp.height * scale;
+        const off = document.createElement('canvas'); off.width = W; off.height = H;
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
+        octx.imageSmoothingQuality = 'high';
+        octx.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
+        const img = octx.getImageData(0, 0, W, H), d = img.data;
+        const g = new Float32Array(W * H);
+        let lo = 255, hi = 0;
+        for (let i = 0; i < W * H; i++) {
+          g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+          lo = Math.min(lo, g[i]); hi = Math.max(hi, g[i]);
+        }
+        const span = Math.max(hi - lo, 1);
+        for (let i = 0; i < W * H; i++) g[i] = (g[i] - lo) * 255 / span;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {  // Floyd-Steinberg dithering
+          const i = y * W + x, old = g[i], nv = old < 128 ? 0 : 255, err = old - nv;
+          g[i] = nv;
+          if (x + 1 < W) g[i + 1] += err * 7 / 16;
+          if (y + 1 < H) {
+            if (x > 0) g[i + W - 1] += err * 3 / 16;
+            g[i + W] += err * 5 / 16;
+            if (x + 1 < W) g[i + W + 1] += err * 1 / 16;
+          }
+        }
+        clearDrawing();
+        dctx.fillStyle = '#fff';
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y * W + x] > 127) dctx.fillRect(x, y, 1, 1);
+        setStatus('Photo ready. Press Send scribble to show it on the other bot.');
+        mark('photoBtn');
+      } catch (err) {
+        setStatus('Photo failed: ' + err.message);
+        mark('photoBtn', false);
+      }
+    });
     let drawing = false, lastPt = null;
     function drawPoint(e) {
       const r = drawCanvas.getBoundingClientRect();

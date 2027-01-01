@@ -203,7 +203,7 @@
     <div class="card hidden" id="drawSection">
       <div class="step-label"><span class="step-num">5b</span> Scribble for your partner</div>
       <p class="sub">Draw with your finger or mouse. It appears on the other bot's screen for 20 seconds.</p>
-      <canvas id="drawCanvas" width="64" height="32"
+      <canvas id="drawCanvas" width="128" height="64"
         style="width:100%;max-width:384px;aspect-ratio:2/1;image-rendering:pixelated;background:#000;border-radius:8px;touch-action:none;display:block;"></canvas>
       <input id="photoInput" type="file" accept="image/*" style="display:none;">
       <button id="photoBtn" class="secondary">Choose a photo (shown pixelated)</button>
@@ -564,10 +564,10 @@
       }
     });
 
-    // ---- Scribble: a 64x32 one-bit picture, 8 pixels per byte, sent as "draw:" + base64 (344 chars) ----
+    // ---- Scribble: a 128x64 one-bit picture (the robot's full screen), 8 pixels per byte, sent in 4 Bluetooth chunks ----
     const drawCanvas = document.getElementById('drawCanvas');
     const dctx = drawCanvas.getContext('2d', { willReadFrequently: true });
-    function clearDrawing() { dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 64, 32); }
+    function clearDrawing() { dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 128, 64); }
     clearDrawing();
     // A photo becomes a 64x32 black-and-white picture (cropped to fit, contrast stretched, dithered).
     // Check the preview, then press Send scribble like any drawing.
@@ -578,7 +578,7 @@
       if (!file) return;
       try {
         const bmp = await createImageBitmap(file);
-        const W = 64, H = 32;
+        const W = 128, H = 64;
         const scale = Math.max(W / bmp.width, H / bmp.height);  // cover: fill the screen, crop the rest
         const w = bmp.width * scale, h = bmp.height * scale;
         const off = document.createElement('canvas'); off.width = W; off.height = H;
@@ -634,13 +634,17 @@
     for (const t of ['pointerup', 'pointercancel']) drawCanvas.addEventListener(t, () => { drawing = false; lastPt = null; });
     document.getElementById('drawClearBtn').addEventListener('click', clearDrawing);
     document.getElementById('drawSendBtn').addEventListener('click', async () => {
-      const px = dctx.getImageData(0, 0, 64, 32).data;
-      const bytes = new Uint8Array(256);
-      for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
-        if (px[(y * 64 + x) * 4] > 127) bytes[y * 8 + (x >> 3)] |= 0x80 >> (x & 7);
+      const px = dctx.getImageData(0, 0, 128, 64).data;
+      const bytes = new Uint8Array(1024);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+        if (px[(y * 128 + x) * 4] > 127) bytes[y * 16 + (x >> 3)] |= 0x80 >> (x & 7);
       }
       try {
-        await chars.message.writeValueWithResponse(enc.encode('draw:' + btoa(String.fromCharCode(...bytes))));
+        const b64 = btoa(String.fromCharCode(...bytes));   // 1368 characters
+        const parts = 4, size = b64.length / parts;          // 342 each: fits one Bluetooth write
+        for (let i = 0; i < parts; i++) {
+          await chars.message.writeValueWithResponse(enc.encode('drawp:' + i + ':' + parts + ':' + b64.slice(i * size, (i + 1) * size)));
+        }
         setStatus('Scribble sent.');
         mark('drawSendBtn');
       } catch (err) {

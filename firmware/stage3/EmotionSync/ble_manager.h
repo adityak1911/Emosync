@@ -101,6 +101,9 @@ class BleManager {
     startAdvertising();
   }
 
+  // While a Pomodoro runs, texts, scribbles and photos from the phone are not sent on.
+  void setMessagesBlocked(bool blocked) { messagesBlocked_ = blocked; }
+
   // Call on every loop() pass.
   void update() {
     // Finish any async Wi-Fi scan and push the result.
@@ -361,6 +364,10 @@ class BleManager {
         break;
       }
       case Field::Message: {
+        if (messagesBlocked_) {  // a Pomodoro is running: no texts, scribbles or photos
+          Serial.println("[BLE] Message not sent: Pomodoro is running");
+          break;
+        }
         // Sent on to the partner's inbox; dropped if no partner is linked.
         // A scribble from the webpage: "draw:" + base64 of a 64x32 one-bit picture (256 bytes).
         // A full-screen 128x64 picture arrives in 4 chunks: "drawp:<i>:<n>:" + 342 base64 characters each.
@@ -475,6 +482,7 @@ class BleManager {
   NimBLECharacteristic* messageChar_ = nullptr;
   NimBLECharacteristic* specialChar_ = nullptr;
   String drawBuf_;
+  bool messagesBlocked_ = false;
   uint8_t drawParts_ = 0;
   SpecialDays* special_ = nullptr;
   CharCallbacks scanCb_, ssidCb_, passCb_, updateCb_, wifiInfoCb_, botPasswordCb_;

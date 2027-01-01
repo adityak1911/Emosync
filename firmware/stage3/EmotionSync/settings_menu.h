@@ -22,6 +22,9 @@ class SettingsMenu {
 
   bool isOpen() const { return screen_ != Screen::Closed; }
 
+  // Lets the menu show "Stop Pomodoro" instead of "Pomodoro" while a timer runs.
+  void setPomodoroRunning(bool running) { pomoRunning_ = running; }
+
   // Call once per MenuHold event. Opens if closed, closes if
   // already open, which is what "hold 10 s again to close" needs.
   void toggle() {
@@ -79,6 +82,8 @@ class SettingsMenu {
       drawConfirm(canvas);
     } else if (screen_ == Screen::Mood) {
       drawList(canvas, kMoodLabels, kMoodItems);
+    } else if (screen_ == Screen::Pomodoro) {
+      drawList(canvas, kPomoLabels, kPomoItems);
     } else if (screen_ == Screen::Message) {
       drawMessage(canvas);
     } else {
@@ -87,13 +92,16 @@ class SettingsMenu {
   }
 
  private:
-  enum class Screen : uint8_t { Closed, Main, Detail, Confirm, Mood, Message };
-  enum class Action : uint8_t { None, ForgetWifi, ResetRobot };
-  static constexpr uint8_t kMainItems = 12;
+  enum class Screen : uint8_t { Closed, Main, Detail, Confirm, Mood, Message, Pomodoro };
+  enum class Action : uint8_t { None, ForgetWifi, ResetRobot, StopPomo1, StopPomo2 };
+  static constexpr uint8_t kMainItems = 13;
+  static constexpr uint8_t kPomoItems = 4;
+  static constexpr const char* kPomoLabels[kPomoItems] = {"15 minutes", "25 minutes", "50 minutes", "Back"};
+  static constexpr uint8_t kPomoMinutes[3] = {15, 25, 50};
   static constexpr uint8_t kMoodItems = 6;
   static constexpr const char* kMainLabels[kMainItems] = {
       "Wi-Fi status", "ID & password", "Messages", "Special days", "Share mood",
-      "Dance together", "Goodnight", "Update firmware", "Version", "Forget Wi-Fi", "Reset robot", "Exit"};
+      "Dance together", "Goodnight", "Pomodoro", "Update firmware", "Version", "Forget Wi-Fi", "Reset robot", "Exit"};
   static constexpr const char* kMoodLabels[kMoodItems] = {
       "Happy", "Sad", "Sleepy", "Busy", "Excited", "Back"};
   static constexpr const char* kMoodNames[kMoodItems - 1] = {
@@ -111,6 +119,7 @@ class SettingsMenu {
     }
     const uint8_t count = screen_ == Screen::Confirm ? 2
                         : screen_ == Screen::Mood    ? kMoodItems
+                        : screen_ == Screen::Pomodoro ? kPomoItems
                                                      : kMainItems;
     if (taps == 1) {
       selected_ = (selected_ + 1) % count;
@@ -122,6 +131,38 @@ class SettingsMenu {
   }
 
   void activate(SettingsStore& settings) {
+    if (screen_ == Screen::Pomodoro) {
+      if (selected_ < 3) {
+        command_ = String("pomo:start:") + kPomoMinutes[selected_];
+        screen_ = Screen::Closed;
+      } else {
+        screen_ = Screen::Main;
+        selected_ = 7;
+      }
+      return;
+    }
+    if (screen_ == Screen::Confirm && pendingAction_ == Action::StopPomo1) {  // first question
+      if (selected_ == 0) {
+        pendingAction_ = Action::StopPomo2;
+        selected_ = 1;  // Cancel is preselected again
+      } else {
+        pendingAction_ = Action::None;
+        screen_ = Screen::Main;
+        selected_ = 7;
+      }
+      return;
+    }
+    if (screen_ == Screen::Confirm && pendingAction_ == Action::StopPomo2) {  // second question
+      if (selected_ == 0) {
+        command_ = "pomo:stop";
+        screen_ = Screen::Closed;
+      } else {
+        screen_ = Screen::Main;
+        selected_ = 7;
+      }
+      pendingAction_ = Action::None;
+      return;
+    }
     if (screen_ == Screen::Mood) {
       if (selected_ < kMoodItems - 1) {
         command_ = String("mood:") + kMoodNames[selected_];
@@ -153,14 +194,24 @@ class SettingsMenu {
       case 4: screen_ = Screen::Mood; selected_ = 0; break;  // Share mood
       case 5: command_ = "dance"; screen_ = Screen::Closed; break;
       case 6: command_ = "goodnight"; screen_ = Screen::Closed; break;
-      case 7: command_ = "update"; screen_ = Screen::Closed; break;          // Update firmware
-      case 8: screen_ = Screen::Detail; detail_ = 4; break;                  // Version and build
-      case 9:                                                // Forget Wi-Fi
+      case 7:                                                // Pomodoro / Stop Pomodoro
+        if (pomoRunning_) {
+          pendingAction_ = Action::StopPomo1;
+          screen_ = Screen::Confirm;
+          selected_ = 1;  // defaults to Cancel
+        } else {
+          screen_ = Screen::Pomodoro;
+          selected_ = 1;  // 25 minutes
+        }
+        break;
+      case 8: command_ = "update"; screen_ = Screen::Closed; break;          // Update firmware
+      case 9: screen_ = Screen::Detail; detail_ = 4; break;                  // Version and build
+      case 10:                                               // Forget Wi-Fi
         pendingAction_ = Action::ForgetWifi;
         screen_ = Screen::Confirm;
         selected_ = 1;  // defaults to Cancel
         break;
-      case 10:                                               // Reset robot
+      case 11:                                               // Reset robot
         pendingAction_ = Action::ResetRobot;
         screen_ = Screen::Confirm;
         selected_ = 1;
@@ -172,6 +223,7 @@ class SettingsMenu {
   void drawMain(Adafruit_GFX& canvas) const {
     const char* labels[kMainItems];
     for (uint8_t i = 0; i < kMainItems; i++) labels[i] = kMainLabels[i];
+    if (pomoRunning_) labels[7] = "Stop Pomodoro";
     if (inbox_ && inbox_->count()) {
       snprintf(messagesLabel_, sizeof(messagesLabel_), "Messages (%u)", inbox_->unreadCount() ? inbox_->unreadCount() : inbox_->count());
       labels[2] = messagesLabel_;
@@ -271,11 +323,18 @@ class SettingsMenu {
   }
 
   void drawConfirm(Adafruit_GFX& canvas) const {
+    const bool p1 = pendingAction_ == Action::StopPomo1, p2 = pendingAction_ == Action::StopPomo2;
     canvas.setCursor(4, 16);
-    canvas.print(pendingAction_ == Action::ResetRobot ? "Reset robot?" : "Forget Wi-Fi?");
-    static const char* options[2] = {"Yes", "Cancel"};
+    if (p1 || p2) {
+      canvas.print(p1 ? "Are you sure to quit" : "Do you want to stop");
+      canvas.setCursor(4, 26);
+      canvas.print("Pomodoro?");
+    } else {
+      canvas.print(pendingAction_ == Action::ResetRobot ? "Reset robot?" : "Forget Wi-Fi?");
+    }
+    const char* options[2] = {p2 ? "Yes, stop" : "Yes", "Cancel"};
     for (uint8_t i = 0; i < 2; i++) {
-      const int16_t y = 32 + i * 12;
+      const int16_t y = ((p1 || p2) ? 38 : 32) + i * 12;
       canvas.setCursor(20, y);
       canvas.print(options[i]);
       if (selected_ == i) {
@@ -285,6 +344,7 @@ class SettingsMenu {
     }
   }
 
+  bool pomoRunning_ = false;
   Screen screen_ = Screen::Closed;
   Action pendingAction_ = Action::None;
   Inbox* inbox_ = nullptr;

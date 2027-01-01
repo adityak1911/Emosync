@@ -28,6 +28,7 @@
 #include "led_manager.h"
 #include "settings_menu.h"
 #include "overlays.h"
+#include "pomodoro.h"
 #include <mbedtls/base64.h>
 #include "inbox.h"
 #include "special_days.h"
@@ -61,6 +62,7 @@ uint32_t touchDotUntil = 0;
 uint32_t lastActivityAt = 0;
 bool asleep = false;
 Overlays overlays;
+static Pomodoro pomodoro;
 uint32_t danceUntil = 0;
 Emotion danceRestore = Emotion::Neutral;
 bool localTouched = false;
@@ -94,7 +96,7 @@ void wakeUp() {
 
 void sleepIfIdle() {
   if (asleep || millis() - lastActivityAt < IDLE_SLEEP_MS) return;
-  if (menu.isOpen() || ble.isCentralConnected() || ota.isBusy() || input.isTouched()) return;
+  if (menu.isOpen() || ble.isCentralConnected() || ota.isBusy() || input.isTouched() || pomodoro.active()) return;
   asleep = true;
   tourActive = false;
   face.setExpression(Emotion::Sleepy);
@@ -170,7 +172,23 @@ void handleInboundEvent(const String& ev) {
     maybeTogether();
     return;
   }
+  if (pomodoro.active() && (ev.startsWith("msg:") || ev.startsWith("draw:") || ev.startsWith("draw2:"))) {
+    Serial.println("[POMO] Ignored a message/picture from the partner while focusing");
+    return;
+  }
   wakeUp();
+  if (ev.startsWith("pomo:start:")) {
+    startPomodoro(uint8_t(ev.substring(11).toInt()), true);
+    return;
+  }
+  if (ev == "pomo:stop") {
+    if (pomodoro.active()) {
+      pomodoro.partnerQuit();
+      overlays.showCaption("Partner stopped", 3000);
+      led.play(Haptic::Hug);
+    }
+    return;
+  }
   if (ev.startsWith("love:")) {
     const String code = ev.substring(5);
     const FullOverlay kind = code == "heart" ? FullOverlay::Heart
@@ -234,6 +252,32 @@ void handleInboundEvent(const String& ev) {
 
 // Commands from the Settings menu: shared with the partner and shown here too.
 static bool manualUpdateCheck = false;
+// Pomodoro: start a focus timer, and tell the partner so it starts the same one.
+void startPomodoro(uint8_t minutes, bool fromPartner) {
+  if (minutes < 1 || minutes > 120) return;
+  wakeUp();
+  if (pomodoro.active()) {  // already running here: only note that the partner is running one too
+    if (fromPartner) pomodoro.partnerStarted(minutes);
+    return;
+  }
+  tourActive = false;
+  stopDance();
+  pomodoro.start(minutes, fromPartner || linked());
+  if (!fromPartner && linked()) mqtt.sendEvent(String("pomo:start:") + minutes);
+  char caption[24];
+  snprintf(caption, sizeof(caption), "Pomodoro %u min", minutes);
+  overlays.showCaption(caption, 3000);
+  led.play(Haptic::Connected);
+  Serial.printf("[POMO] Started %u min%s\n", minutes, fromPartner ? " (partner started it)" : "");
+}
+
+void stopPomodoro(bool tellPartner) {
+  if (!pomodoro.active()) return;
+  pomodoro.stop();
+  if (tellPartner && linked()) mqtt.sendEvent("pomo:stop");
+  overlays.showCaption("Pomodoro stopped", 3000);
+  Serial.println("[POMO] Stopped");
+}
 
 void handleMenuCommand() {
   const String cmd = menu.takeCommand();
@@ -248,6 +292,10 @@ void handleMenuCommand() {
     snprintf(caption, sizeof(caption), "Mood: %s", m->name);
     overlays.showCaption(caption, 2500);
     mqtt.sendEvent(cmd);
+  } else if (cmd.startsWith("pomo:start:")) {
+    startPomodoro(uint8_t(cmd.substring(11).toInt()), false);
+  } else if (cmd == "pomo:stop") {
+    stopPomodoro(true);
   } else if (cmd == "update") {  // Settings > Update firmware
     if (!wifi.isConnected()) {
       overlays.showCaption("No Wi-Fi", 3000);
@@ -702,6 +750,14 @@ void loop() {
   handleTouch();
   handleMenuButton();
   menu.update(settings);
+  menu.setPomodoroRunning(pomodoro.active());
+  ble.setMessagesBlocked(pomodoro.active());
+  if (pomodoro.update()) {  // the timer ran out
+    overlays.showCaption("Pomodoro done!", 5000);
+    led.play(Haptic::Happy);
+    face.setExpression(Emotion::Happy);
+    Serial.println("[POMO] Finished");
+  }
   special.update(wifi.isConnected());
   handleSpecialDays();
   handleMenuCommand();
@@ -731,6 +787,8 @@ void loop() {
         menu.draw(display.canvas(), settings, wifi);
       } else if (ble.showSetupScreen()) {
         drawSetupScreen(display.canvas(), ble.statusForDisplay(), ble.lastPasskey());
+      } else if (pomodoro.active()) {
+        pomodoro.draw(display.canvas(), linked());
       } else {
         face.draw(display.canvas());
       }

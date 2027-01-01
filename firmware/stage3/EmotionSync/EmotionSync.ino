@@ -137,6 +137,7 @@ void goodnightNow() {
   lastActivityAt = millis();
   face.setExpression(Emotion::Sleepy);
   overlays.showCaption("Goodnight", 3000);
+  led.play(Haptic::Goodnight);
   Serial.println("[GOODNIGHT] Sleeping");
 }
 
@@ -177,6 +178,8 @@ void handleInboundEvent(const String& ev) {
                            : code == "kiss"  ? FullOverlay::Kiss
                                              : FullOverlay::Hug;
     overlays.showFull(kind, LOVE_OVERLAY_MS);
+    led.play(code == "heart" ? Haptic::Heartbeat : code == "miss" ? Haptic::Missing
+           : code == "kiss" ? Haptic::Kiss : Haptic::Hug);
     Serial.printf("[LOVE] Partner sent: %s\n", code.c_str());
   } else if (ev.startsWith("mood:")) {
     const MoodInfo* m = findMood(ev.substring(5));
@@ -185,11 +188,13 @@ void handleInboundEvent(const String& ev) {
     face.playReaction(reply, 1);
     char caption[24];
     snprintf(caption, sizeof(caption), "Partner: %s", m->name);
+    playEmotionHaptic(m->reply == Emotion::Worried ? Emotion::Sad : m->reply);
     overlays.showCaption(caption, 4000);
     Serial.printf("[MOOD] Partner is %s\n", m->name);
   } else if (ev.startsWith("msg:")) {
     inbox.add(ev.substring(4));
     overlays.showCaption("New message!", 3000);
+    led.play(Haptic::NewMessage);
     Serial.printf("[INBOX] New message (%u unread)\n", inbox.unreadCount());
   } else if (ev.startsWith("draw:")) {
     uint8_t bits[256];
@@ -199,6 +204,7 @@ void handleInboundEvent(const String& ev) {
         n == sizeof(bits)) {
       overlays.setDrawing(bits);
       overlays.showFull(FullOverlay::Drawing, DRAWING_MS);
+      led.play(Haptic::LoveReceived);
       Serial.println("[DRAW] Partner sent a drawing");
     }
   } else if (ev.startsWith("draw2:")) {  // full-screen 128x64 picture
@@ -209,10 +215,12 @@ void handleInboundEvent(const String& ev) {
         n == sizeof(bits)) {
       overlays.setDrawing(bits, true);
       overlays.showFull(FullOverlay::Drawing, DRAWING_MS);
+      led.play(Haptic::LoveReceived);
       Serial.println("[DRAW] Partner sent a full-screen drawing");
     }
   } else if (ev == "dance") {
     startDance();
+    led.play(Haptic::Excited);
   } else if (ev == "goodnight") {
     goodnightNow();
   } else if (ev == "touch:long") {
@@ -326,6 +334,34 @@ void drawEnvelope(Adafruit_GFX& canvas) {
   canvas.drawRect(112, 2, 14, 10, SH110X_WHITE);
   canvas.drawLine(112, 2, 119, 7, SH110X_WHITE);
   canvas.drawLine(125, 2, 119, 7, SH110X_WHITE);
+}
+
+// Vibration and LED pattern for a face. Emotions without a row in the table stay silent.
+void playEmotionHaptic(Emotion e) {
+  switch (e) {
+    case Emotion::Happy:   led.play(Haptic::Happy); break;
+    case Emotion::Excited: led.play(Haptic::Excited); break;
+    case Emotion::Sad:     led.play(Haptic::Sad); break;
+    case Emotion::Angry:   led.play(Haptic::Angry); break;
+    case Emotion::Love:    led.play(Haptic::Heartbeat); break;
+    case Emotion::Cuddle:  led.play(Haptic::Hug); break;
+    case Emotion::Worried: led.play(Haptic::Shy); break;
+    default: break;        // sleepy is left out on purpose: it would cut off the Goodnight pattern
+  }
+}
+
+// Plays the patterns that belong to this bot's own face and to the partner coming online.
+void updateHaptics() {
+  static Emotion lastFace = Emotion::Neutral;
+  static bool wasOnline = false;
+  const Emotion now = face.lastingExpression();
+  if (now != lastFace) {
+    lastFace = now;
+    playEmotionHaptic(now);
+  }
+  const bool online = paired() && mqtt.isPeerOnline();
+  if (online && !wasOnline) led.play(Haptic::Online);
+  wasOnline = online;
 }
 
 void updateLedMode() {
@@ -631,6 +667,7 @@ void loop() {
   updateLoveTaps();
   updateDance();
   updateLedMode();
+  updateHaptics();
   handlePeerEvents();
   handleSerial();
   sleepIfIdle();

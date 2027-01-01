@@ -110,10 +110,51 @@ class OtaManager {
     return true;
   }
 
+  // Automatic update: fetches the published manifest over HTTPS in its own task and, if it names a newer
+  // version, hands it to apply(). Safe to call repeatedly; does nothing while a check or install is running.
+  void checkForUpdate() {
+    if (busy_ || checking_) return;
+    checking_ = true;
+    xTaskCreatePinnedToCore(&OtaManager::checkEntry, "otacheck", 8192, this, 1, nullptr, 0);
+  }
+
   String status() const { return status_; }
   bool isBusy() const { return busy_; }
 
  private:
+  static void checkEntry(void* arg) {
+    static_cast<OtaManager*>(arg)->runCheck();
+    vTaskDelete(nullptr);
+  }
+
+  void runCheck() {
+    if (time(nullptr) < 1700000000) {  // TLS needs the real time; try again at the next scheduled check
+      checking_ = false;
+      return;
+    }
+    String manifest;
+    {
+      WiFiClientSecure client;
+      client.setCACert(GITHUB_PAGES_ROOT_CA);
+      HTTPClient http;
+      http.setConnectTimeout(8000);
+      http.setTimeout(8000);
+      if (http.begin(client, MANIFEST_URL)) {
+        if (http.GET() == HTTP_CODE_OK) manifest = http.getString();
+        http.end();
+      }
+    }
+    if (manifest.length() == 0) {
+      Serial.println("[OTA] Update check: could not read the manifest");
+    } else if (compareVersions(extractField(manifest, "version"), FIRMWARE_VERSION) > 0) {
+      Serial.printf("[OTA] Update check: %s is available, installing\n", extractField(manifest, "version").c_str());
+      apply(manifest);
+    } else {
+      Serial.println("[OTA] Update check: already up to date");
+    }
+    checking_ = false;
+  }
+
   static void taskEntry(void* arg) {
     static_cast<OtaManager*>(arg)->run();
     vTaskDelete(nullptr);
@@ -253,6 +294,7 @@ class OtaManager {
   }
 
   volatile bool busy_ = false;
+  volatile bool checking_ = false;
   String status_ = "idle";
   String url_;
   String expectedSha256_;

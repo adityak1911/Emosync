@@ -368,6 +368,16 @@ void updateHaptics() {
   wasOnline = online;
 }
 
+// Looks for a newer published firmware shortly after boot and then every few hours. Only while on Wi-Fi and
+// not being set up over Bluetooth; the install itself runs in its own task and reboots the bot when done.
+void updateAutoUpdate() {
+  static uint32_t nextCheck = FIRST_UPDATE_CHECK_MS;
+  if (int32_t(millis() - nextCheck) < 0) return;
+  if (!wifi.isConnected() || ota.isBusy() || ble.isCentralConnected() || menu.isOpen()) return;
+  nextCheck = millis() + UPDATE_CHECK_MS;
+  ota.checkForUpdate();
+}
+
 void updateLedMode() {
   // Just started: glow steadily until the bot is online (or 60 s pass, e.g. no Wi-Fi saved).
   const bool starting = !mqtt.isConnected() && millis() < STARTUP_GLOW_MS;
@@ -675,6 +685,7 @@ void loop() {
   updateDance();
   updateLedMode();
   updateHaptics();
+  updateAutoUpdate();
   handlePeerEvents();
   handleSerial();
   sleepIfIdle();

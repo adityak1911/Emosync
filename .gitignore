@@ -8,3 +8,6 @@ build/
 secrets.h
 # Serial logs can contain the tester's Wi-Fi SSID
 logs/
+
+# Local broker login compiled into the firmware
+broker_secrets.h

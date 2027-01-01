@@ -5,6 +5,15 @@
 // password and any paired-bot credentials only ever exist in this device's
 // own NVS, set over BLE from the phone.
 #pragma once
+#if __has_include("broker_secrets.h")
+#include "broker_secrets.h"
+#endif
+#ifndef BROKER_DEFAULT_HOST
+#define BROKER_DEFAULT_HOST ""
+#define BROKER_DEFAULT_PORT 8883
+#define BROKER_DEFAULT_USER ""
+#define BROKER_DEFAULT_PASS ""
+#endif
 #include <Preferences.h>
 #include <esp_system.h>
 #include "config.h"
@@ -111,11 +120,13 @@ class SettingsStore {
 
   // The MQTT broker this robot talks to (Phase 3 bot-to-bot link). Host and
   // port are not secret by themselves; the username and password are.
+  // If broker_secrets.h exists (gitignored, see broker_secrets.example.h) its values are used whenever
+  // nothing was saved over Bluetooth, so the broker card is optional.
   bool hasBroker() { return brokerHost().length() > 0; }
-  String brokerHost() { return prefs_.getString("mqHost", ""); }
-  uint16_t brokerPort() { return prefs_.getUShort("mqPort", MQTT_DEFAULT_PORT); }
-  String brokerUser() { return prefs_.getString("mqUser", ""); }
-  String brokerPass() { return prefs_.getString("mqPass", ""); }
+  String brokerHost() { return prefs_.getString("mqHost", BROKER_DEFAULT_HOST); }
+  uint16_t brokerPort() { return prefs_.getUShort("mqPort", BROKER_DEFAULT_HOST[0] ? BROKER_DEFAULT_PORT : MQTT_DEFAULT_PORT); }
+  String brokerUser() { return prefs_.getString("mqUser", BROKER_DEFAULT_USER); }
+  String brokerPass() { return prefs_.getString("mqPass", BROKER_DEFAULT_PASS); }
   void setBroker(const String& host, uint16_t port, const String& user, const String& pass) {
     prefs_.putString("mqHost", host);
     prefs_.putUShort("mqPort", port);

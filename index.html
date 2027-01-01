@@ -618,14 +618,14 @@
     let drawing = false, lastPt = null;
     function drawPoint(e) {
       const r = drawCanvas.getBoundingClientRect();
-      return { x: Math.floor((e.clientX - r.left) * 64 / r.width), y: Math.floor((e.clientY - r.top) * 32 / r.height) };
+      return { x: Math.floor((e.clientX - r.left) * 128 / r.width), y: Math.floor((e.clientY - r.top) * 64 / r.height) };
     }
     function drawTo(pt) {
       dctx.fillStyle = '#fff';
       const a = lastPt || pt;
       const steps = Math.max(Math.abs(pt.x - a.x), Math.abs(pt.y - a.y), 1);
       for (let i = 0; i <= steps; i++) {
-        dctx.fillRect(Math.round(a.x + (pt.x - a.x) * i / steps), Math.round(a.y + (pt.y - a.y) * i / steps), 1, 1);
+        dctx.fillRect(Math.round(a.x + (pt.x - a.x) * i / steps), Math.round(a.y + (pt.y - a.y) * i / steps), 2, 2);
       }
       lastPt = pt;
     }

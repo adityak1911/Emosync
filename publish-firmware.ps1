@@ -4,6 +4,7 @@
 # out broker_secrets.h. Bump FIRMWARE_VERSION in config.h first: bots only install a strictly newer version.
 # Run from the repository root:  .\publish-firmware.ps1
 $ErrorActionPreference = 'Stop'
+$env:PATH += ';C:\Windows\System32\WindowsPowerShell\v1.0'   # arduino-cli's build steps call powershell
 $root   = $PSScriptRoot
 $sketch = Join-Path $root 'firmware\stage3\EmotionSync'
 $cli    = 'C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe'
@@ -24,20 +25,22 @@ if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
 $bin = Join-Path $tmp 'out\EmotionSync.ino.bin'
 $sha = (Get-FileHash $bin -Algorithm SHA256).Hash.ToLower()
 
+$ErrorActionPreference = 'Continue'   # git writes harmless warnings to stderr; exit codes are checked instead
+function Invoke-Git { & git @args; if ($LASTEXITCODE -ne 0) { throw "git $args failed" } }
 Push-Location $root
 try {
-  git fetch -q origin
+  Invoke-Git fetch -q origin
   $wt = Join-Path $tmp 'pages'
-  git worktree add -q $wt origin/gh-pages --detach
+  Invoke-Git worktree add -q $wt origin/gh-pages --detach
   Copy-Item $bin (Join-Path $wt "firmware-$version.bin")
   $manifest = "{`n  `"version`": `"$version`",`n  `"url`": `"https://adityak1911.github.io/Emosync/firmware-$version.bin`",`n  `"sha256`": `"$sha`"`n}`n"
   [IO.File]::WriteAllText((Join-Path $wt 'manifest.json'), $manifest)
   Push-Location $wt
-  git add "firmware-$version.bin" manifest.json
-  git commit -q -m "Publish firmware $version"
-  git push -q origin HEAD:gh-pages
+  Invoke-Git add "firmware-$version.bin" manifest.json
+  Invoke-Git commit -q -m "Publish firmware $version"
+  Invoke-Git push -q origin HEAD:gh-pages
   Pop-Location
-  git worktree remove --force $wt
+  Invoke-Git worktree remove --force $wt
 } finally { Pop-Location }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Done. Bots will pick up $version within about 6 hours (or at their next check after boot)."

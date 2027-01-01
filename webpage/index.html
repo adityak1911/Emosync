@@ -28,7 +28,6 @@
     background: radial-gradient(circle at 20% 0%, #818cf855 0%, transparent 45%),
                 radial-gradient(circle at 90% 20%, #f472b655 0%, transparent 40%),
                 linear-gradient(160deg, #eef0ff 0%, #f7eefc 55%, #eafcf5 100%);
-    background-attachment: fixed;
   }
   @media (prefers-color-scheme: dark) {
     body { background: radial-gradient(circle at 20% 0%, #4338ca40 0%, transparent 45%),
@@ -38,13 +37,12 @@
 
   .wrap { max-width: 480px; margin: 0 auto; padding: 36px 18px 56px; }
 
-  header { text-align: center; margin-bottom: 26px; opacity: 0; animation: riseIn .6s ease forwards; }
+  header { text-align: center; margin-bottom: 20px; }
   .bot-icon {
     width: 64px; height: 64px; margin: 0 auto 12px; display: grid; place-items: center;
     font-size: 32px; border-radius: 20px; color: white;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     box-shadow: 0 10px 30px -8px #6366f199;
-    animation: floaty 3.4s ease-in-out infinite;
   }
   h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.02em; }
   p.sub { color: var(--muted); margin: 0; font-size: 0.92rem; }
@@ -52,18 +50,41 @@
 
   .card {
     background: var(--card-bg); border: 1px solid var(--card-border);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border-radius: 18px; padding: 20px; margin: 16px 0;
-    box-shadow: 0 8px 30px -14px rgba(20,20,50,0.25);
-    opacity: 0; transform: translateY(14px);
-    animation: riseIn .55s ease forwards;
+    border-radius: 18px; padding: 18px; margin: 12px 0;
+    box-shadow: 0 4px 16px -10px rgba(20,20,50,0.3);
   }
-  .card:nth-of-type(1) { animation-delay: .08s; }
-  .card:nth-of-type(2) { animation-delay: .16s; }
-  .card:nth-of-type(3) { animation-delay: .24s; }
 
-  .card.hidden { display: none; }
-  .card.revealing { display: block; animation: riseIn .45s ease forwards; }
+  .card[data-tab] { display: none; }
+  body[data-tab="connect"] .card[data-tab="connect"], body[data-tab="home"] .card[data-tab="home"],
+  body[data-tab="send"] .card[data-tab="send"], body[data-tab="setup"] .card[data-tab="setup"] { display: block; }
+  .card.hidden { display: none !important; }
+  .step-num { display: none !important; }
+  button, .tab { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+  #liveBar { display: none; position: sticky; top: 0; z-index: 5; margin: -36px -18px 14px; padding: 10px 14px;
+    background: var(--card-bg); border-bottom: 1px solid var(--card-border); align-items: center; gap: 8px; flex-wrap: wrap; }
+  body:not([data-tab="connect"]) #liveBar { display: flex; }
+  body:not([data-tab="connect"]) header { display: none; }
+  #liveBar .name { font-weight: 700; font-size: 0.9rem; margin-right: auto; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; padding: 5px 10px; border-radius: 99px;
+    background: rgba(107,114,128,0.14); white-space: nowrap; }
+  .chip .dot { width: 8px; height: 8px; }
+  .chip.on { background: rgba(34,197,94,0.16); }
+  .chip.on .dot { background: var(--ok); }
+  .chip.flash { animation: chipFlash .9s ease; }
+  @keyframes chipFlash { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  #liveBar button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.78rem; }
+  #tabs { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    background: var(--card-bg); border-top: 1px solid var(--card-border); gap: 6px; }
+  body:not([data-tab="connect"]) #tabs { display: flex; }
+  body:not([data-tab="connect"]) .wrap { padding-bottom: 96px; }
+  .tab { flex: 1; margin: 0; padding: 9px 4px; font-size: 0.78rem; background: transparent; color: var(--muted); box-shadow: none; border-radius: 12px; }
+  .tab:hover { transform: none; box-shadow: none; }
+  .tab.active { background: rgba(99,102,241,0.16); color: var(--accent); }
+  .tab span { display: block; font-size: 1.25rem; line-height: 1.2; }
+  .note { font-size: 0.85rem; padding: 10px 12px; border-radius: 12px; background: rgba(107,114,128,0.12); }
+  .note.ok { background: rgba(34,197,94,0.14); }
+  .note.warn { background: rgba(245,158,11,0.16); }
 
   .step-label { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
   .step-num { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: white; display: grid; place-items: center; font-size: 0.68rem; }
@@ -85,7 +106,6 @@
     box-shadow: 0 6px 18px -6px #6366f199;
     transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
   }
-  button:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -6px #6366f1aa; }
   button:active { transform: translateY(0) scale(.98); }
   button:disabled { background: #a6a9c2; box-shadow: none; cursor: not-allowed; transform: none; }
   .btn-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex: 1 1 auto; }
@@ -114,7 +134,6 @@
   .net-btn {
     width: 100%; text-align: left; background: rgba(99,102,241,0.08); color: var(--text);
     box-shadow: none; margin: 0; font-size: 0.88rem; font-weight: 500; padding: 10px 12px;
-    opacity: 0; animation: slideIn .3s ease forwards;
   }
   .net-btn:hover { background: rgba(99,102,241,0.16); }
 
@@ -128,8 +147,14 @@
   @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 </style>
 </head>
-<body>
+<body data-tab="connect">
   <div class="wrap">
+    <div id="liveBar">
+      <span class="name" id="liveName">Robot</span>
+      <span class="chip" id="chipPartner"><span class="dot"></span><span id="chipPartnerText">No partner</span></span>
+      <span class="chip" id="chipWifi"><span class="dot"></span><span id="chipWifiText">Wi-Fi</span></span>
+      <button id="disconnectBtn" class="secondary">Disconnect</button>
+    </div>
     <header>
       <div class="bot-icon">🤖</div>
       <h1>EmotionSync setup</h1>
@@ -137,14 +162,14 @@
       <p class="warn" id="btWarn">Needs Chrome on Android or desktop, over HTTPS — not supported in Safari/iOS.</p>
     </header>
 
-    <div class="card">
+    <div class="card" id="connectSection" data-tab="connect">
       <div class="step-label"><span class="step-num">1</span> Connect</div>
       <button id="connectBtn">Connect to robot</button>
       <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">Not connected.</span></div>
     </div>
 
-    <div class="card hidden" id="deviceSection">
-      <div class="step-label"><span class="step-num">•</span> Device</div>
+    <div class="card hidden" id="deviceSection" data-tab="home">
+      <div class="step-label"><span class="step-num">•</span> Your bot</div>
       <div class="fw-row"><span>Bot ID</span><strong id="infoRobotId">--</strong></div>
       <div class="fw-row"><span>Bot password</span><strong id="infoBotPassword">--</strong></div>
       <div class="fw-row"><span>Connection code</span><strong id="infoCode">--</strong></div>
@@ -155,8 +180,8 @@
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Give this connection code to the other bot's page to link the two bots. They can be on different Wi&#8209;Fi networks.</p>
     </div>
 
-    <div class="card hidden" id="wifiSection">
-      <div class="step-label"><span class="step-num">2</span> Wi‑Fi</div>
+    <div class="card hidden" id="wifiSection" data-tab="setup">
+      <div class="step-label"><span class="step-num">2</span> Wi‑Fi (so the bot can go online)</div>
 
       <label>Saved networks (tries each until one is in range)</label>
       <div class="net-list" id="savedList"></div>
@@ -172,8 +197,8 @@
       <button id="saveWifiBtn">Add and connect</button>
     </div>
 
-    <div class="card hidden" id="brokerSection">
-      <div class="step-label"><span class="step-num">3</span> MQTT broker</div>
+    <div class="card hidden" id="brokerSection" data-tab="setup">
+      <div class="step-label"><span class="step-num">3</span> Connection server (one time only)</div>
       <p class="sub" style="font-size:0.8rem;">One-time setup, same for both of your bots. Only needed to link two bots together.</p>
       <label>Host</label>
       <input id="brokerHost" placeholder="xxxx.lmq.cloudamqp.com">
@@ -191,7 +216,7 @@
       <button id="forgetBrokerBtn" class="secondary" style="display:none;">Forget saved broker</button>
     </div>
 
-    <div class="card hidden" id="pairSection">
+    <div class="card hidden" id="pairSection" data-tab="home">
       <div class="step-label"><span class="step-num">4</span> Link to another bot</div>
       <div class="fw-row"><span>Linked to</span><strong id="pairStatus">Not linked</strong></div>
       <label>Other bot's connection code</label>
@@ -200,9 +225,11 @@
       <p class="sub" style="margin-top:10px;font-size:0.76rem;">Both bots need Wi&#8209;Fi and the broker saved first. If the other bot is offline, the link completes when it next comes online. Stays linked until Settings &gt; Reset robot.</p>
     </div>
 
-    <div class="card hidden" id="drawSection">
-      <div class="step-label"><span class="step-num">5b</span> Scribble for your partner</div>
-      <p class="sub">Draw with your finger or mouse. It appears on the other bot's screen for 20 seconds.</p>
+    <div class="card hidden" id="sendInfo" data-tab="send"><div class="note" id="sendNote">Link the two bots first (Home tab).</div></div>
+
+    <div class="card hidden" id="drawSection" data-tab="send">
+      <div class="step-label"><span class="step-num">5b</span> Draw or send a photo</div>
+      <p class="sub">Draw with your finger or mouse. It shows on the other bot's screen for 20 seconds, if that bot is online.</p>
       <canvas id="drawCanvas" width="128" height="64"
         style="width:100%;max-width:384px;aspect-ratio:2/1;image-rendering:pixelated;background:#000;border-radius:8px;touch-action:none;display:block;"></canvas>
       <input id="photoInput" type="file" accept="image/*" style="display:none;">
@@ -223,15 +250,15 @@
       </div>
     </div>
 
-    <div class="card hidden" id="messageSection">
-      <div class="step-label"><span class="step-num">5</span> Secret message</div>
-      <p class="sub" style="font-size:0.8rem;">Waits in the other bot's inbox, with a blinking envelope, until it is opened in Settings &gt; Messages.</p>
+    <div class="card hidden" id="messageSection" data-tab="send">
+      <div class="step-label"><span class="step-num">5</span> Write a message</div>
+      <p class="sub" style="font-size:0.8rem;">Shown on the other bot with a blinking envelope until it is read in Settings &gt; Messages. It only arrives while the other bot is online.</p>
       <label>Message (up to 80 characters, no emoji)</label>
       <input id="messageText" maxlength="80" placeholder="Thinking of you">
       <button id="sendMessageBtn">Send to the other bot</button>
     </div>
 
-    <div class="card hidden" id="specialSection">
+    <div class="card hidden" id="specialSection" data-tab="setup">
       <div class="step-label"><span class="step-num">6</span> Special days</div>
       <p class="sub" style="font-size:0.8rem;">This bot celebrates on the day, with a reminder the day before. The clock comes from Wi&#8209;Fi.</p>
       <label>Your name (shown in celebrations, and as "&lt;name&gt; emobot" in Bluetooth after the robot reconnects)</label>
@@ -243,12 +270,18 @@
       <button id="saveSpecialBtn">Save special days</button>
     </div>
 
-    <div class="card hidden" id="otaSection">
+    <div class="card hidden" id="otaSection" data-tab="home">
       <div class="step-label"><span class="step-num">7</span> Firmware</div>
       <div class="fw-row"><span>Current version</span><strong id="fwVersion">--</strong></div>
       <button id="checkUpdateBtn" class="secondary">Check for update</button>
     </div>
   </div>
+
+  <nav id="tabs">
+    <button class="tab active" data-go="home"><span>🏠</span>Home</button>
+    <button class="tab" data-go="send"><span>💌</span>Send</button>
+    <button class="tab" data-go="setup"><span>⚙️</span>Setup</button>
+  </nav>
 
   <script>
     // Must match firmware/stage3's BLE setup service exactly once that is coded.
@@ -301,6 +334,23 @@
     }
     let waitingWifi = false;  // set after "Add and connect": the tick appears once the robot is really online
 
+    // ---- tabs and the live status bar ----
+    let currentDevice = null, lastNotifyAt = 0;
+    function setTab(name) {
+      document.body.dataset.tab = name;
+      document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.go === name));
+      window.scrollTo(0, 0);
+    }
+    document.querySelectorAll('#tabs .tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.go)));
+    document.getElementById('disconnectBtn').addEventListener('click', () => { if (currentDevice && currentDevice.gatt.connected) currentDevice.gatt.disconnect(); });
+    function setChip(id, on, text) {
+      const chip = document.getElementById(id), label = document.getElementById(id + 'Text');
+      const changed = label.textContent !== text;
+      chip.classList.toggle('on', on);
+      label.textContent = text;
+      if (changed) { chip.classList.remove('flash'); void chip.offsetWidth; chip.classList.add('flash'); }
+    }
+
     // Colors/animates the status dot from keywords in the message, so the
     // connecting/connected/failed state is always visible, not just read.
     function setStatus(text) {
@@ -317,7 +367,11 @@
     let linkTimer = null;
     function onRobotGone() {
       clearInterval(linkTimer);
-      for (const id of ['deviceSection', 'wifiSection', 'brokerSection', 'pairSection', 'drawSection', 'messageSection', 'specialSection', 'otaSection']) {
+      currentDevice = null;
+      setTab('connect');
+      setChip('chipPartner', false, 'No partner');
+      setChip('chipWifi', false, 'Wi-Fi');
+      for (const id of ['sendInfo', 'deviceSection', 'wifiSection', 'brokerSection', 'pairSection', 'drawSection', 'messageSection', 'specialSection', 'otaSection']) {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       }
@@ -325,10 +379,12 @@
     }
     function startLinkWatch(device) {
       clearInterval(linkTimer);
+      lastNotifyAt = Date.now();
       linkTimer = setInterval(async () => {
         if (!device.gatt.connected) { onRobotGone(); return; }
-        try { await chars.pairInfo.readValue(); } catch (e) { onRobotGone(); }
-      }, 4000);
+        if (Date.now() - lastNotifyAt < 3500) return;  // the robot is talking to us: no need to poke it
+        try { await chars.pairInfo.readValue(); lastNotifyAt = Date.now(); } catch (e) { onRobotGone(); }
+      }, 2500);
     }
 
     function reveal(id) {
@@ -375,6 +431,7 @@
       document.getElementById('infoSsid').textContent = info.ssid || '(none yet)';
       document.getElementById('infoConnected').textContent = info.connected ? 'Connected ✅' : 'Not connected';
       document.getElementById('infoIp').textContent = info.ip || '--';
+      setChip('chipWifi', !!info.connected, info.connected ? 'Wi-Fi ' + (info.ssid || 'on') : 'Wi-Fi off');
       if (waitingWifi && info.connected) { waitingWifi = false; mark('saveWifiBtn'); }
 
       const list = document.getElementById('savedList');
@@ -397,9 +454,19 @@
       let info;
       try { info = JSON.parse(json); } catch { return; }
       const el = document.getElementById('pairStatus');
-      if (!info.paired) { el.textContent = 'Not linked'; return; }
+      const note = document.getElementById('sendNote');
+      if (!info.paired) {
+        el.textContent = 'Not linked';
+        setChip('chipPartner', false, 'No partner');
+        note.className = 'note warn'; note.textContent = 'Link the two bots first (Home tab).';
+        return;
+      }
       reveal('drawSection');
       el.textContent = 'emoBot' + info.peerId + (info.peerOnline ? ' ✅ online' : ' (offline)');
+      setChip('chipPartner', !!info.peerOnline, info.peerOnline ? 'Partner online' : 'Partner offline');
+      note.className = 'note ' + (info.peerOnline ? 'ok' : 'warn');
+      note.textContent = info.peerOnline ? 'Partner is online. What you send shows up right away.'
+                                         : 'Partner is offline. Drawings, photos and messages only arrive while they are online.';
     }
 
     // The robot stores month and day only; the page shows them in the current year.
@@ -429,60 +496,58 @@
           filters: [{ services: [SETUP_SERVICE] }],
         });
         setStatus('Connecting to ' + (device.name || 'robot') + '…');
+        currentDevice = device;
+        document.getElementById('liveName').textContent = device.name || 'Robot';
         device.addEventListener('gattserverdisconnected', onRobotGone);
         startLinkWatch(device);
         const server = await device.gatt.connect();
         const service = await server.getPrimaryService(SETUP_SERVICE);
 
-        chars.scan    = await service.getCharacteristic(CHAR_SCAN_LIST);
-        chars.ssid    = await service.getCharacteristic(CHAR_SSID);
-        chars.pass    = await service.getCharacteristic(CHAR_PASSWORD);
-        chars.status  = await service.getCharacteristic(CHAR_STATUS);
-        chars.fw      = await service.getCharacteristic(CHAR_FW_VERSION);
-        chars.update  = await service.getCharacteristic(CHAR_UPDATE);
-        chars.wifiInfo = await service.getCharacteristic(CHAR_WIFI_INFO);
-        chars.botPassword = await service.getCharacteristic(CHAR_BOT_PASSWORD);
-        chars.broker = await service.getCharacteristic(CHAR_BROKER);
-        chars.pair = await service.getCharacteristic(CHAR_PAIR);
-        chars.pairInfo = await service.getCharacteristic(CHAR_PAIR_INFO);
-        chars.message = await service.getCharacteristic(CHAR_MESSAGE);
-        chars.special = await service.getCharacteristic(CHAR_SPECIAL);
+        const list = await service.getCharacteristics();
+        const byUuid = (u) => list.find((c) => c.uuid === u);
+        chars.scan = byUuid(CHAR_SCAN_LIST); chars.ssid = byUuid(CHAR_SSID); chars.pass = byUuid(CHAR_PASSWORD);
+        chars.status = byUuid(CHAR_STATUS); chars.fw = byUuid(CHAR_FW_VERSION); chars.update = byUuid(CHAR_UPDATE);
+        chars.wifiInfo = byUuid(CHAR_WIFI_INFO); chars.botPassword = byUuid(CHAR_BOT_PASSWORD); chars.broker = byUuid(CHAR_BROKER);
+        chars.pair = byUuid(CHAR_PAIR); chars.pairInfo = byUuid(CHAR_PAIR_INFO); chars.message = byUuid(CHAR_MESSAGE);
+        chars.special = byUuid(CHAR_SPECIAL);
 
         setStatus('Enter the passkey shown on the robot\u2019s screen if your phone asks for one…');
 
-        await chars.status.startNotifications();
+        await chars.status.startNotifications();  // the first protected operation: this is where the passkey is asked
         chars.status.addEventListener('characteristicvaluechanged', (e) => {
+          lastNotifyAt = Date.now();
           setStatus('Robot: ' + dec.decode(e.target.value));
         });
-
-        await chars.wifiInfo.startNotifications();
         chars.wifiInfo.addEventListener('characteristicvaluechanged', (e) => {
+          lastNotifyAt = Date.now();
           renderWifiInfo(dec.decode(e.target.value));
         });
-        renderWifiInfo(dec.decode(await chars.wifiInfo.readValue()));
-
-        const fwValue = await chars.fw.readValue();
-        document.getElementById('fwVersion').textContent = dec.decode(fwValue);
-
-        const botPw = await chars.botPassword.readValue();
-        myBotPassword = dec.decode(botPw);
-        document.getElementById('infoBotPassword').textContent = myBotPassword;
-        updateConnectionCode();
-
-        await chars.pairInfo.startNotifications();
         chars.pairInfo.addEventListener('characteristicvaluechanged', (e) => {
+          lastNotifyAt = Date.now();
           renderPairInfo(dec.decode(e.target.value));
         });
-        renderPairInfo(dec.decode(await chars.pairInfo.readValue()));
-
+        // Everything else is asked for in one go instead of one round trip at a time.
+        const [, , wifiVal, fwVal, pwVal, pairVal, specVal] = await Promise.all([
+          chars.wifiInfo.startNotifications(), chars.pairInfo.startNotifications(),
+          chars.wifiInfo.readValue(), chars.fw.readValue(), chars.botPassword.readValue(),
+          chars.pairInfo.readValue(), chars.special.readValue(),
+        ]);
+        renderWifiInfo(dec.decode(wifiVal));
+        document.getElementById('fwVersion').textContent = dec.decode(fwVal);
+        myBotPassword = dec.decode(pwVal);
+        document.getElementById('infoBotPassword').textContent = myBotPassword;
+        updateConnectionCode();
+        renderPairInfo(dec.decode(pairVal));
         reveal('deviceSection');
         reveal('wifiSection');
         reveal('brokerSection');
         reveal('pairSection');
+        reveal('sendInfo');
         reveal('messageSection');
         reveal('specialSection');
         reveal('otaSection');
-        renderSpecial(dec.decode(await chars.special.readValue()));
+        renderSpecial(dec.decode(specVal));
+        setTab('home');
         autoScan();
         setStatus('Connected.');
         mark('connectBtn');

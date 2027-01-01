@@ -228,7 +228,8 @@ class BleManager {
     const bool paired = settings_->hasPairedBot();
     String json = "{\"paired\":" + String(paired ? "true" : "false") + ",";
     json += "\"peerId\":\"" + String(paired ? settings_->pairedBotId() : 0) + "\",";
-    json += "\"peerOnline\":" + String(mqtt_->isPeerOnline() ? "true" : "false") + "}";
+    json += "\"peerOnline\":" + String(mqtt_->isPeerOnline() ? "true" : "false") + ",";
+    json += "\"hb\":" + String(millis() / 3000) + "}";  // changes every 3 s, so the page hears from the bot regularly
     return json;
   }
 

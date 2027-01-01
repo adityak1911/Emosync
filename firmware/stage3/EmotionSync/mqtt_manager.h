@@ -130,7 +130,7 @@ class MqttManager {
       }
     }
     // Last will: if this robot vanishes (power off, Wi-Fi lost), the broker tells the partner at once.
-    client_.setKeepAlive(10);
+    client_.setKeepAlive(6);
     String willTopic, willBody;
     const bool hasWill = settings_->hasPairedBot();
     if (hasWill) {

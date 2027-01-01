@@ -28,10 +28,9 @@ class BleManager {
     ota_ = &ota;
     mqtt_ = &mqtt;
 
-    char name[16];
-    snprintf(name, sizeof(name), "emoBot%lu", (unsigned long)settings_->robotId());
+    const String name = bleName();
 
-    NimBLEDevice::init(name);
+    NimBLEDevice::init(name.c_str());
     NimBLEDevice::setSecurityAuth(/*bonding=*/true, /*mitm=*/true, /*sc=*/true);
     NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
 
@@ -94,7 +93,7 @@ class BleManager {
     NimBLEAdvertisementData advData;
     advData.addServiceUUID(BLE_SETUP_SERVICE);
     NimBLEAdvertisementData scanResponse;
-    scanResponse.setName(name);
+    scanResponse.setName(name.c_str());
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
     adv->setAdvertisementData(advData);
     adv->setScanResponseData(scanResponse);
@@ -161,6 +160,24 @@ class BleManager {
 
  private:
   enum class Field { Scan, Ssid, Password, Update, WifiInfo, BotPassword, Broker, Pair, PairInfo, Message, Special };
+
+  // "<owner name> emobot" when an owner name is saved, otherwise "emoBot<ID>".
+  String bleName() {
+    String owner = special_ ? special_->name() : String("");
+    owner.trim();
+    if (owner.length()) return owner + " emobot";
+    return "emoBot" + String((unsigned long)settings_->robotId());
+  }
+
+  // Applies a changed owner name to the Bluetooth name; takes effect when advertising next starts.
+  void refreshName() {
+    const String name = bleName();
+    NimBLEDevice::setDeviceName(name.c_str());
+    NimBLEAdvertisementData scanResponse;
+    scanResponse.setName(name.c_str());
+    NimBLEDevice::getAdvertising()->setScanResponseData(scanResponse);
+    Serial.printf("[BLE] Bluetooth name is now \"%s\"\n", name.c_str());
+  }
 
   void startAdvertising() {
     if (!NimBLEDevice::getAdvertising()->start()) {
@@ -366,6 +383,7 @@ class BleManager {
                       extractJsonString(value, "name"),
                       int16_t(extractJsonString(value, "tz").toInt()));
         Serial.println("[BLE] Special days saved");
+        refreshName();
         break;
       }
       case Field::Update: {

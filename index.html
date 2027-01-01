@@ -207,6 +207,16 @@
         style="width:100%;max-width:384px;aspect-ratio:2/1;image-rendering:pixelated;background:#000;border-radius:8px;touch-action:none;display:block;"></canvas>
       <input id="photoInput" type="file" accept="image/*" style="display:none;">
       <button id="photoBtn" class="secondary">Choose a photo (shown pixelated)</button>
+      <div id="cropBox" style="display:none;margin-top:10px;">
+        <p class="sub" style="font-size:0.8rem;">Drag the photo to move it, use the slider to zoom. The frame is the bot's screen shape (2:1).</p>
+        <canvas id="cropCanvas" width="256" height="128"
+          style="width:100%;max-width:384px;aspect-ratio:2/1;border-radius:8px;touch-action:none;display:block;background:#000;cursor:grab;"></canvas>
+        <input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1" style="width:100%;max-width:384px;margin-top:8px;padding:0;">
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button id="cropCancelBtn" class="secondary">Cancel</button>
+          <button id="cropApplyBtn">Use this crop</button>
+        </div>
+      </div>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button id="drawClearBtn" class="secondary">Clear</button>
         <button id="drawSendBtn">Send scribble</button>
@@ -572,20 +582,62 @@
     // A photo becomes a 64x32 black-and-white picture (cropped to fit, contrast stretched, dithered).
     // Check the preview, then press Send scribble like any drawing.
     document.getElementById('photoBtn').addEventListener('click', () => document.getElementById('photoInput').click());
+    // Crop step: the photo sits under a fixed 2:1 frame (the screen's shape). Drag to move, slider to zoom.
+    const cropCanvas = document.getElementById('cropCanvas'), cctx = cropCanvas.getContext('2d');
+    const cropZoom = document.getElementById('cropZoom');
+    let cropBmp = null, cropPan = { x: 0, y: 0 }, cropDrag = null;
+    function cropLayout() {  // image rectangle on the 256x128 preview
+      const PW = 256, PH = 128;
+      const s = Math.max(PW / cropBmp.width, PH / cropBmp.height) * parseFloat(cropZoom.value);
+      const w = cropBmp.width * s, h = cropBmp.height * s;
+      cropPan.x = Math.min(Math.max(cropPan.x, -(w - PW) / 2), (w - PW) / 2);  // keep the frame covered
+      cropPan.y = Math.min(Math.max(cropPan.y, -(h - PH) / 2), (h - PH) / 2);
+      return { x: (PW - w) / 2 + cropPan.x, y: (PH - h) / 2 + cropPan.y, w, h };
+    }
+    function cropRedraw() {
+      if (!cropBmp) return;
+      const L = cropLayout();
+      cctx.fillStyle = '#000'; cctx.fillRect(0, 0, 256, 128);
+      cctx.drawImage(cropBmp, L.x, L.y, L.w, L.h);
+    }
+    cropZoom.addEventListener('input', cropRedraw);
+    cropCanvas.addEventListener('pointerdown', e => { cropDrag = { x: e.clientX, y: e.clientY }; cropCanvas.setPointerCapture(e.pointerId); cropCanvas.style.cursor = 'grabbing'; });
+    cropCanvas.addEventListener('pointermove', e => {
+      if (!cropDrag) return;
+      const k = 256 / cropCanvas.getBoundingClientRect().width;
+      cropPan.x += (e.clientX - cropDrag.x) * k; cropPan.y += (e.clientY - cropDrag.y) * k;
+      cropDrag = { x: e.clientX, y: e.clientY };
+      cropRedraw();
+    });
+    for (const t of ['pointerup', 'pointercancel']) cropCanvas.addEventListener(t, () => { cropDrag = null; cropCanvas.style.cursor = 'grab'; });
+    document.getElementById('cropCancelBtn').addEventListener('click', () => {
+      cropBmp = null; document.getElementById('cropBox').style.display = 'none';
+    });
     document.getElementById('photoInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
       try {
-        const bmp = await createImageBitmap(file);
-        const W = 128, H = 64;
-        const scale = Math.max(W / bmp.width, H / bmp.height);  // cover: fill the screen, crop the rest
-        const w = bmp.width * scale, h = bmp.height * scale;
+        cropBmp = await createImageBitmap(file);
+        cropPan = { x: 0, y: 0 }; cropZoom.value = 1;
+        document.getElementById('cropBox').style.display = '';
+        cropRedraw();
+        setStatus('Move and zoom the photo, then press Use this crop.');
+      } catch (err) {
+        setStatus('Photo failed: ' + err.message);
+        mark('photoBtn', false);
+      }
+    });
+    // "Use this crop": the framed part becomes a 128x64 black-and-white picture (contrast stretched, dithered).
+    document.getElementById('cropApplyBtn').addEventListener('click', () => {
+      if (!cropBmp) return;
+      try {
+        const W = 128, H = 64, L = cropLayout();
         const off = document.createElement('canvas'); off.width = W; off.height = H;
         const octx = off.getContext('2d', { willReadFrequently: true });
         octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
         octx.imageSmoothingQuality = 'high';
-        octx.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
+        octx.drawImage(cropBmp, L.x / 2, L.y / 2, L.w / 2, L.h / 2);
         const img = octx.getImageData(0, 0, W, H), d = img.data;
         const g = new Float32Array(W * H);
         let lo = 255, hi = 0;
@@ -608,6 +660,7 @@
         clearDrawing();
         dctx.fillStyle = '#fff';
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y * W + x] > 127) dctx.fillRect(x, y, 1, 1);
+        cropBmp = null; document.getElementById('cropBox').style.display = 'none';
         setStatus('Photo ready. Press Send scribble to show it on the other bot.');
         mark('photoBtn');
       } catch (err) {

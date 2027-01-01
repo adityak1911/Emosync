@@ -201,6 +201,16 @@ void handleInboundEvent(const String& ev) {
       overlays.showFull(FullOverlay::Drawing, DRAWING_MS);
       Serial.println("[DRAW] Partner sent a drawing");
     }
+  } else if (ev.startsWith("draw2:")) {  // full-screen 128x64 picture
+    static uint8_t bits[1024];
+    size_t n = 0;
+    const String b64 = ev.substring(6);
+    if (mbedtls_base64_decode(bits, sizeof(bits), &n, (const unsigned char*)b64.c_str(), b64.length()) == 0 &&
+        n == sizeof(bits)) {
+      overlays.setDrawing(bits, true);
+      overlays.showFull(FullOverlay::Drawing, DRAWING_MS);
+      Serial.println("[DRAW] Partner sent a full-screen drawing");
+    }
   } else if (ev == "dance") {
     startDance();
   } else if (ev == "goodnight") {

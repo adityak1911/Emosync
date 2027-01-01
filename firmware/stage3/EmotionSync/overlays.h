@@ -17,7 +17,10 @@ class Overlays {
   }
   // A 64x32 one-bit picture from the partner (8 bytes per row, top row first, MSB = left pixel),
   // shown at double size.
-  void setDrawing(const uint8_t* bits) { memcpy(drawing_, bits, sizeof(drawing_)); }
+  void setDrawing(const uint8_t* bits, bool fullRes = false) {
+    fullRes_ = fullRes;
+    memcpy(drawing_, bits, fullRes ? 1024 : 256);
+  }
   void setLabel(const char* text) { strlcpy(label_, text, sizeof(label_)); }
   void showCaption(const char* text, uint32_t ms) {
     strlcpy(caption_, text, sizeof(caption_));
@@ -60,6 +63,14 @@ class Overlays {
         break;
       }
       case FullOverlay::Drawing:
+        if (fullRes_) {
+          for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 128; x++) {
+              if (drawing_[y * 16 + (x >> 3)] & (0x80 >> (x & 7))) c.drawPixel(x, y, SH110X_WHITE);
+            }
+          }
+          break;
+        }
         for (int y = 0; y < 32; y++) {
           for (int x = 0; x < 64; x++) {
             if (drawing_[y * 8 + (x >> 3)] & (0x80 >> (x & 7))) c.fillRect(x * 2, y * 2, 2, 2, SH110X_WHITE);
@@ -156,7 +167,8 @@ class Overlays {
   FullOverlay full_ = FullOverlay::None;
   uint32_t fullStart_ = 0;
   uint32_t fullUntil_ = 0;
-  uint8_t drawing_[256] = {};
+  uint8_t drawing_[1024] = {};
+  bool fullRes_ = false;
   char label_[20] = "";
   char caption_[24] = "";
   uint32_t captionUntil_ = 0;

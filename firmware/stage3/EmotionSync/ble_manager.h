@@ -363,6 +363,19 @@ class BleManager {
       case Field::Message: {
         // Sent on to the partner's inbox; dropped if no partner is linked.
         // A scribble from the webpage: "draw:" + base64 of a 64x32 one-bit picture (256 bytes).
+        // A full-screen 128x64 picture arrives in 4 chunks: "drawp:<i>:<n>:" + 342 base64 characters each.
+        if (value.startsWith("drawp:")) {
+          const int c1 = value.indexOf(':', 6), c2 = value.indexOf(':', c1 + 1);
+          if (c1 < 0 || c2 < 0) break;
+          const int idx = value.substring(6, c1).toInt(), parts = value.substring(c1 + 1, c2).toInt();
+          if (idx == 0) drawBuf_ = "";
+          if (idx == int(drawParts_) || idx == 0) { drawParts_ = idx + 1; drawBuf_ += value.substring(c2 + 1); }
+          if (idx == parts - 1 && drawBuf_.length() == 1368 && settings_->hasPairedBot()) {
+            mqtt_->sendEvent("draw2:" + drawBuf_);
+            Serial.println("[BLE] Full-screen drawing for partner queued");
+          }
+          break;
+        }
         if (value.startsWith("draw:")) {
           if (value.length() == 5 + 344 && settings_->hasPairedBot()) {
             mqtt_->sendEvent(value);
@@ -461,6 +474,8 @@ class BleManager {
   NimBLECharacteristic* pairInfoChar_ = nullptr;
   NimBLECharacteristic* messageChar_ = nullptr;
   NimBLECharacteristic* specialChar_ = nullptr;
+  String drawBuf_;
+  uint8_t drawParts_ = 0;
   SpecialDays* special_ = nullptr;
   CharCallbacks scanCb_, ssidCb_, passCb_, updateCb_, wifiInfoCb_, botPasswordCb_;
   CharCallbacks brokerCb_, pairCb_, pairInfoCb_, messageCb_, specialCb_;

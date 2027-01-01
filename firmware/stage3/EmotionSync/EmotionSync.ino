@@ -449,6 +449,16 @@ void updateAutoUpdate() {
   ota.checkForUpdate();
 }
 
+// Shown while the partner is online: three slanted blush lines on each cheek that fade in and out slowly.
+void drawPartnerBlush(Adafruit_GFX& canvas) {
+  const float t = float(millis() % 4000) / 4000.0f;
+  const int lines = int((t < 0.5f ? t * 2.0f : (1.0f - t) * 2.0f) * 3.0f + 0.5f);  // 0..3..0
+  for (int i = 0; i < lines; i++) {
+    canvas.drawLine(19 + i * 6, 45, 23 + i * 6, 40, SH110X_WHITE);
+    canvas.drawLine(93 + i * 6, 45, 97 + i * 6, 40, SH110X_WHITE);
+  }
+}
+
 void updateLedMode() {
   // Just started: glow steadily until the bot is online (or 60 s pass, e.g. no Wi-Fi saved).
   const bool starting = !mqtt.isConnected() && millis() < STARTUP_GLOW_MS;
@@ -791,6 +801,7 @@ void loop() {
         pomodoro.draw(display.canvas(), linked());
       } else {
         face.draw(display.canvas());
+        if (linked() && !asleep) drawPartnerBlush(display.canvas());
       }
       if (overlays.captionActive() && !menu.isOpen()) overlays.drawCaption(display.canvas());
       if (!menu.isOpen() && !overlays.fullActive()) drawEnvelope(display.canvas());

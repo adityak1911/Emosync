@@ -174,7 +174,7 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 
 **Controls:** tap(s) react; 3 taps (unpaired) cycle emotions; paired: 1/2/3 taps send heart/miss/kiss, 4+ cycle emotion; long touch (0.8 s) shows the Cuddle face and sends a hug. A push button between **GPIO14 and 3V3** opens/closes Settings; inside, 1 tap = down, 2 taps = up, long touch = select (delete in the message viewer). Idle 120 s = sleepy face.
 
-**Features:** love codes, heartbeat LED (partner online/offline), Together Mode, mood sharing, dance, goodnight, secret-message inbox, special days (needs Wi-Fi clock), and scribbles (64x32 one-bit drawing from the webpage, sent as `draw:` + base64 over the BLE message characteristic, shown at 2x for 20 s on the partner).
+**Features:** love codes, heartbeat LED (partner online/offline), Together Mode, mood sharing, dance, goodnight, secret-message inbox, special days (needs Wi-Fi clock), and scribbles/photos (see section 13).
 
 **Gotchas found this session:**
 - MQTT TLS needed (a) waiting for NTP before connecting (cert dates are checked) and (b) connecting the secure socket to the broker's IPv4 address; letting the library resolve it picked an IPv6 address that phone hotspots black-hole. LavinMQ wants the username as `vhost:username`.
@@ -183,3 +183,21 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 - The broker password was pasted in a chat: rotate it in CloudAMQP, then re-enter it on each bot.
 
 **Not done:** the 3D-printed body; sound; confirming Together Mode and all OLED visuals by eye on both bots; Stage 5/6 ideas. `docs/feature-plan-and-message-protocol.md` is out of date versus the real design.
+
+## 13. Added 2027-01-01
+
+**Full-screen pictures.** The webpage canvas is 128x64 (the OLED's real size), 1024 bytes, 8 pixels per byte, MSB = left. It goes to the bot in four BLE writes of `drawp:<i>:4:` + 342 base64 characters; the bot joins them and sends one `draw2:` + 1368 base64 characters to the partner (about 1.9 KB once encrypted, so the MQTT buffer is 2560 bytes). The partner shows it pixel-for-pixel for 20 s. The old 64x32 `draw:` format is still accepted. Photos: choose a photo, drag/zoom inside a fixed 2:1 frame (crop step), "Use this crop" stretches contrast and dithers it (Floyd-Steinberg) into the canvas, then Send. Pen is 2 px.
+
+**Setup page extras.** A round green tick / red cross appears beside each action button (Add and connect waits until the robot is really online). The page resets itself when the Bluetooth link drops (4 s poll plus a 4 s BLE supervision timeout on the bot).
+
+**Bluetooth name = owner name.** The "Your name" field (Special days card) also sets the name: `<name> emobot`; with no name it is `emoBot<ID>`. It applies the next time the bot advertises; Android may cache the old name.
+
+**Reset robot / Forget Wi-Fi.** Reset erases settings and every Bluetooth bond (`NimBLEDevice::deleteAllBonds()`), so each device must enter a new passkey; it also changes the bot password, so the partner must be re-linked **both ways** (paste each bot's new code into the other). After a one-way re-link the logs show `decrypt failed` on one bot and nothing arriving on the other. Forget Wi-Fi now drops the live connection at once ("Wi-Fi forgotten").
+
+**Broker login in the firmware (optional).** Copy `firmware/stage3/EmotionSync/broker_secrets.example.h` to `broker_secrets.h` (ignored by Git) and fill it in; a bot uses it whenever no broker was saved over Bluetooth. A broker saved from the page overrides it. Never publish an OTA image built with that file.
+
+**LED and vibration patterns** (`led_manager.h`, table in `hapticPattern()`): each emotion/event plays an LED pattern on GPIO26 and a vibration pattern on **GPIO25** (transistor + flyback diode; nothing happens if no motor is fitted). Triggers: partner love codes, moods, messages, drawings, dance, goodnight, partner coming online, and this bot's own face changes. The normal heartbeat resumes afterwards. Sleepy is deliberately not triggered by the face (it would cut off Goodnight). Not yet checked by eye or by hand.
+
+**Startup splash.** A laddoo picture shows for 3 s on power-up. Dance shows music notes and says "Dancing solo" when the partner is unreachable.
+
+**Verified on hardware:** bot-to-bot hearts both ways after re-linking, and a full-screen picture bot 1 to bot 2 (log line `Partner sent a full-screen drawing`). **Not verified:** the page's four-chunk upload on a real phone, photo crop by touch, the haptic patterns, the laddoo and dance visuals.

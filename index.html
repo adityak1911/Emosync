@@ -527,11 +527,14 @@
           renderPairInfo(dec.decode(e.target.value));
         });
         // Everything else is asked for in one go instead of one round trip at a time.
-        const [, , wifiVal, fwVal, pwVal, pairVal, specVal] = await Promise.all([
-          chars.wifiInfo.startNotifications(), chars.pairInfo.startNotifications(),
-          chars.wifiInfo.readValue(), chars.fw.readValue(), chars.botPassword.readValue(),
-          chars.pairInfo.readValue(), chars.special.readValue(),
-        ]);
+        // One Bluetooth operation at a time: overlapping ones fail with "GATT operation failed" on many phones.
+        await chars.wifiInfo.startNotifications();
+        await chars.pairInfo.startNotifications();
+        const wifiVal = await chars.wifiInfo.readValue();
+        const fwVal = await chars.fw.readValue();
+        const pwVal = await chars.botPassword.readValue();
+        const pairVal = await chars.pairInfo.readValue();
+        const specVal = await chars.special.readValue();
         renderWifiInfo(dec.decode(wifiVal));
         document.getElementById('fwVersion').textContent = dec.decode(fwVal);
         myBotPassword = dec.decode(pwVal);

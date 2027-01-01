@@ -93,6 +93,7 @@ constexpr uint32_t WIFI_RETRY_MS           = 30000;  // how often to retry after
 // ---------- Heartbeat LED ----------
 constexpr uint32_t LED_PWM_HZ         = 5000;
 constexpr uint8_t  LED_PWM_BITS       = 12;
+constexpr uint32_t STARTUP_GLOW_MS = 60000;    // LED glows steadily after power-up until online, for at most this long
 constexpr uint32_t LED_BEAT_PERIOD_MS = 1400;   // one "lub-dub" every 1.4 s
 constexpr float    LED_MIN_LEVEL      = 0.12f;  // never fully off while powered
 constexpr float    LED_MAX_LEVEL      = 0.90f;

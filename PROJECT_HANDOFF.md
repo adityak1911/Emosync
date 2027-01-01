@@ -201,3 +201,5 @@ Rules for new code: nothing in `loop()` may block, network work runs in its own 
 **Startup splash.** A laddoo picture shows for 3 s on power-up. Dance shows music notes and says "Dancing solo" when the partner is unreachable.
 
 **Verified on hardware:** bot-to-bot hearts both ways after re-linking, and a full-screen picture bot 1 to bot 2 (log line `Partner sent a full-screen drawing`). **Not verified:** the page's four-chunk upload on a real phone, photo crop by touch, the haptic patterns, the laddoo and dance visuals.
+
+**LED while starting / connecting (2027-01-02).** After power-up the LED glows steadily (`LedMode::Starting`) until the bot reaches the broker, for at most 60 s (`STARTUP_GLOW_MS`, so a bot with no Wi-Fi saved does not glow forever). When the broker connects it blinks three times quickly (`Haptic::Connected`). After that: partner online = heartbeat, partner offline = slow breath, as before. Compiled, but not yet flashed or seen on the LED.

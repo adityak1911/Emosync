@@ -3,13 +3,13 @@
 #include <math.h>
 #include "config.h"
 
-enum class LedMode : uint8_t { Heartbeat, PartnerOffline, Asleep };
+enum class LedMode : uint8_t { Heartbeat, PartnerOffline, Asleep, Starting };
 
 // One channel of a pattern: "on" ms on, "off" ms off, repeated "rep" times (off = 0 for a single long pulse).
 struct HapticSeg { uint16_t on; uint16_t off; uint8_t rep; };
 struct HapticPattern { HapticSeg vib; HapticSeg led; };
 enum class Haptic : uint8_t { Happy, Excited, Kiss, Hug, Shy, Missing, Heartbeat, LoveReceived, Sad, Angry, Sleepy,
-                              Goodnight, Online, NewMessage };
+                              Goodnight, Online, NewMessage, Connected };
 
 // Vibration and LED patterns for each emotion or event (the table in the project notes).
 inline HapticPattern hapticPattern(Haptic h) {
@@ -28,6 +28,7 @@ inline HapticPattern hapticPattern(Haptic h) {
     case Haptic::Goodnight:    return {{100, 500, 1},  {3000, 2000, 1}};
     case Haptic::Online:       return {{0, 0, 0},      {3000, 0, 1}};  // no vibration, LED steady on
     case Haptic::NewMessage:   return {{60, 100, 2},   {150, 150, 2}};
+    case Haptic::Connected:    return {{0, 0, 0},      {120, 120, 3}};  // three quick blinks: the bot just got online
   }
   return {{0, 0, 0}, {0, 0, 0}};
 }
@@ -70,7 +71,9 @@ class LedManager {
     }
 
     float level;
-    if (mode_ == LedMode::Asleep) {
+    if (mode_ == LedMode::Starting) {
+      level = LED_MAX_LEVEL;  // steady glow while the bot is starting up and connecting
+    } else if (mode_ == LedMode::Asleep) {
       level = LED_ASLEEP_LEVEL;
     } else if (mode_ == LedMode::PartnerOffline) {
       // A slow, faint breath: the heart fades because the partner is away.

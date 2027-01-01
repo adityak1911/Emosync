@@ -359,13 +359,20 @@ void updateHaptics() {
     lastFace = now;
     playEmotionHaptic(now);
   }
+  static bool wasConnected = false;
+  const bool connected = mqtt.isConnected();
+  if (connected && !wasConnected) led.play(Haptic::Connected);  // got online: three quick blinks
+  wasConnected = connected;
   const bool online = paired() && mqtt.isPeerOnline();
   if (online && !wasOnline) led.play(Haptic::Online);
   wasOnline = online;
 }
 
 void updateLedMode() {
-  led.setMode(asleep ? LedMode::Asleep
+  // Just started: glow steadily until the bot is online (or 60 s pass, e.g. no Wi-Fi saved).
+  const bool starting = !mqtt.isConnected() && millis() < STARTUP_GLOW_MS;
+  led.setMode(starting ? LedMode::Starting
+              : asleep ? LedMode::Asleep
               : (paired() && !mqtt.isPeerOnline()) ? LedMode::PartnerOffline
                                                     : LedMode::Heartbeat);
 }

@@ -82,7 +82,7 @@ class BleManager {
     messageChar_->setCallbacks(&messageCb_);
     specialChar_->setCallbacks(&specialCb_);
 
-    fwChar_->setValue(std::string(FIRMWARE_VERSION));
+    fwChar_->setValue(std::string(FIRMWARE_VERSION) + " (build " + FIRMWARE_BUILD + ")");
     robotIdChar_->setValue(std::string(String(settings_->robotId()).c_str()));
 
     svc->start();

@@ -118,6 +118,13 @@ class OtaManager {
     xTaskCreatePinnedToCore(&OtaManager::checkEntry, "otacheck", 8192, this, 1, nullptr, 0);
   }
 
+  // "uptodate", "failed" or "installing" once a check has finished, then "" until the next one.
+  String takeCheckResult() {
+    const String r = checkResult_;
+    checkResult_ = "";
+    return r;
+  }
+
   String status() const { return status_; }
   bool isBusy() const { return busy_; }
 
@@ -129,6 +136,7 @@ class OtaManager {
 
   void runCheck() {
     if (time(nullptr) < 1700000000) {  // TLS needs the real time; try again at the next scheduled check
+      checkResult_ = "failed";
       checking_ = false;
       return;
     }
@@ -146,11 +154,14 @@ class OtaManager {
     }
     if (manifest.length() == 0) {
       Serial.println("[OTA] Update check: could not read the manifest");
+      checkResult_ = "failed";
     } else if (compareVersions(extractField(manifest, "version"), FIRMWARE_VERSION) > 0) {
       Serial.printf("[OTA] Update check: %s is available, installing\n", extractField(manifest, "version").c_str());
       apply(manifest);
+      checkResult_ = "installing";
     } else {
       Serial.println("[OTA] Update check: already up to date");
+      checkResult_ = "uptodate";
     }
     checking_ = false;
   }
@@ -295,6 +306,7 @@ class OtaManager {
 
   volatile bool busy_ = false;
   volatile bool checking_ = false;
+  String checkResult_;
   String status_ = "idle";
   String url_;
   String expectedSha256_;

@@ -76,6 +76,7 @@ constexpr uint8_t  MESSAGE_MAX_LEN      = 80;      // ASCII only: the OLED font 
 constexpr uint32_t DRAWING_MS = 20000;  // how long a partner's drawing stays on screen
 constexpr uint32_t CELEBRATION_MS       = 10000;
 constexpr const char* FIRMWARE_VERSION    = "3.4.0";
+constexpr const char* FIRMWARE_BUILD      = __DATE__ " " __TIME__;  // stamped at compile time, so every build is distinguishable
 constexpr const char* MANIFEST_URL        = "https://adityak1911.github.io/Emosync/manifest.json";
 constexpr uint32_t FIRST_UPDATE_CHECK_MS  = 90UL * 1000;             // first automatic update check, after boot
 constexpr uint32_t UPDATE_CHECK_MS        = 6UL * 60 * 60 * 1000;    // then every 6 hours

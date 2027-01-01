@@ -233,6 +233,8 @@ void handleInboundEvent(const String& ev) {
 }
 
 // Commands from the Settings menu: shared with the partner and shown here too.
+static bool manualUpdateCheck = false;
+
 void handleMenuCommand() {
   const String cmd = menu.takeCommand();
   if (cmd.length() == 0) return;
@@ -246,6 +248,16 @@ void handleMenuCommand() {
     snprintf(caption, sizeof(caption), "Mood: %s", m->name);
     overlays.showCaption(caption, 2500);
     mqtt.sendEvent(cmd);
+  } else if (cmd == "update") {  // Settings > Update firmware
+    if (!wifi.isConnected()) {
+      overlays.showCaption("No Wi-Fi", 3000);
+    } else if (ota.isBusy()) {
+      overlays.showCaption("Updating...", 3000);
+    } else {
+      manualUpdateCheck = true;
+      overlays.showCaption("Checking update", 4000);
+      ota.checkForUpdate();
+    }
   } else if (cmd == "resetrobot") {
     settings.resetAll();
     NimBLEDevice::deleteAllBonds();  // every phone/laptop must enter a fresh passkey again
@@ -370,7 +382,18 @@ void updateHaptics() {
 
 // Looks for a newer published firmware shortly after boot and then every few hours. Only while on Wi-Fi and
 // not being set up over Bluetooth; the install itself runs in its own task and reboots the bot when done.
+// Shows the outcome of a check started from the Settings menu (an install shows its own screen).
+void showManualUpdateResult() {
+  if (!manualUpdateCheck) return;
+  const String r = ota.takeCheckResult();
+  if (r.length() == 0) return;
+  manualUpdateCheck = false;
+  if (r == "uptodate") overlays.showCaption((String("Up to date ") + FIRMWARE_VERSION).c_str(), 4000);
+  else if (r == "failed") overlays.showCaption("Update check failed", 4000);
+}
+
 void updateAutoUpdate() {
+  showManualUpdateResult();
   static uint32_t nextCheck = FIRST_UPDATE_CHECK_MS;
   if (int32_t(millis() - nextCheck) < 0) return;
   if (!wifi.isConnected() || ota.isBusy() || ble.isCentralConnected() || menu.isOpen()) return;
@@ -649,6 +672,7 @@ void setup() {
   lastActivityAt = millis();
   Serial.printf("\n[BOOT] EmotionSync stage 3, robot %lu, firmware %s, ESP32 core %s\n",
                 (unsigned long)settings.robotId(), FIRMWARE_VERSION, ESP_ARDUINO_VERSION_STR);
+  Serial.printf("[BOOT] Build %s\n", FIRMWARE_BUILD);
 
   // The LED starts first, so that it shows power even if something else fails.
   if (!led.begin()) Serial.println("[LED] PWM setup failed");

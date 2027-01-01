@@ -89,11 +89,11 @@ class SettingsMenu {
  private:
   enum class Screen : uint8_t { Closed, Main, Detail, Confirm, Mood, Message };
   enum class Action : uint8_t { None, ForgetWifi, ResetRobot };
-  static constexpr uint8_t kMainItems = 10;
+  static constexpr uint8_t kMainItems = 12;
   static constexpr uint8_t kMoodItems = 6;
   static constexpr const char* kMainLabels[kMainItems] = {
       "Wi-Fi status", "ID & password", "Messages", "Special days", "Share mood",
-      "Dance together", "Goodnight", "Forget Wi-Fi", "Reset robot", "Exit"};
+      "Dance together", "Goodnight", "Update firmware", "Version", "Forget Wi-Fi", "Reset robot", "Exit"};
   static constexpr const char* kMoodLabels[kMoodItems] = {
       "Happy", "Sad", "Sleepy", "Busy", "Excited", "Back"};
   static constexpr const char* kMoodNames[kMoodItems - 1] = {
@@ -153,12 +153,14 @@ class SettingsMenu {
       case 4: screen_ = Screen::Mood; selected_ = 0; break;  // Share mood
       case 5: command_ = "dance"; screen_ = Screen::Closed; break;
       case 6: command_ = "goodnight"; screen_ = Screen::Closed; break;
-      case 7:                                                // Forget Wi-Fi
+      case 7: command_ = "update"; screen_ = Screen::Closed; break;          // Update firmware
+      case 8: screen_ = Screen::Detail; detail_ = 4; break;                  // Version and build
+      case 9:                                                // Forget Wi-Fi
         pendingAction_ = Action::ForgetWifi;
         screen_ = Screen::Confirm;
         selected_ = 1;  // defaults to Cancel
         break;
-      case 8:                                                // Reset robot
+      case 10:                                               // Reset robot
         pendingAction_ = Action::ResetRobot;
         screen_ = Screen::Confirm;
         selected_ = 1;
@@ -248,6 +250,13 @@ class SettingsMenu {
       canvas.print(settings.robotId());
       canvas.setCursor(4, 30);
       canvas.print(settings.password());
+    } else if (detail_ == 4) {
+      canvas.print("Firmware ");
+      canvas.print(FIRMWARE_VERSION);
+      canvas.setCursor(4, 30);
+      canvas.print("Build:");
+      canvas.setCursor(4, 40);
+      canvas.print(FIRMWARE_BUILD);
     } else if (detail_ == 2) {
       canvas.print("No messages yet");
     } else if (special_) {
